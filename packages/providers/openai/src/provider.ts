@@ -108,7 +108,9 @@ export function createOpenAiProvider(config: OpenAiProviderConfig = {}): Provide
       try {
         // biome-ignore lint/suspicious/noExplicitAny: SDK boundary
         const stream = await (client as any).responses.create(params, { signal });
-        yield* translateEvents(stream as AsyncIterable<OpenAiStreamEvent>, req.model);
+        yield* translateEvents(stream as AsyncIterable<OpenAiStreamEvent>, req.model, {
+          dotMap: t.dotMap,
+        });
       } catch (e) {
         if (signal?.aborted) {
           yield {
@@ -129,11 +131,22 @@ export function createOpenAiProvider(config: OpenAiProviderConfig = {}): Provide
  * Translate OpenAI Responses stream events to NormalizedEvents. Pure with
  * respect to the input iterable — no I/O, no SDK calls — so tests can
  * exercise the mapping directly with a synthetic event sequence.
+ *
+ * `opts.dotMap` carries the sanitized→original tool-name map produced by
+ * translateRequest, so a function_call coming back from OpenAI (which
+ * echoes the sanitized name like `fs_read`) resolves to the registry
+ * entry the agent loop expects (`fs.read`).
  */
+export interface TranslateEventsOptions {
+  readonly dotMap?: ReadonlyMap<string, string>;
+}
+
 export async function* translateEvents(
   events: AsyncIterable<OpenAiStreamEvent>,
   fallbackModel: string,
+  opts: TranslateEventsOptions = {},
 ): AsyncIterable<NormalizedEvent> {
+  const dotMap = opts.dotMap ?? new Map<string, string>();
   const toolByItemIndex = new Map<number, { id: ToolCallId; name: string }>();
   let totalUsage: Usage = {
     inputTokens: 0,
@@ -157,8 +170,10 @@ export async function* translateEvents(
     if (t === 'response.output_item.added' && event.item?.type === 'function_call') {
       const item = event.item as { call_id: string; name: string };
       const id = ToolCallId(item.call_id);
-      toolByItemIndex.set(event.output_index ?? -1, { id, name: item.name });
-      yield { type: 'tool-call-start', id, name: item.name };
+      // Map the sanitized OpenAI name back to the original Polaris tool name.
+      const originalName = dotMap.get(item.name) ?? item.name;
+      toolByItemIndex.set(event.output_index ?? -1, { id, name: originalName });
+      yield { type: 'tool-call-start', id, name: originalName };
       continue;
     }
     if (t === 'response.output_text.delta') {

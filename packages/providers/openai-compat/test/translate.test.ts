@@ -2,6 +2,36 @@ import { test, expect } from 'bun:test';
 import { translateRequest } from '@/translate.ts';
 import { ToolCallId } from '@polaris/core';
 
+test('TS1 — dotted tool names sanitized to ^[a-zA-Z0-9_-]+$ pattern', () => {
+  const r = translateRequest({
+    messages: [{ role: 'user', content: 'go' }],
+    tools: [
+      {
+        name: 'fs.read',
+        description: 'Read a file',
+        inputSchema: { type: 'object', additionalProperties: false },
+        async execute() {
+          return null;
+        },
+      },
+      {
+        name: 'bash.run',
+        description: 'Run shell',
+        inputSchema: { type: 'object', additionalProperties: false },
+        async execute() {
+          return null;
+        },
+      },
+    ],
+  });
+  expect(r.tools?.length).toBe(2);
+  for (const t of r.tools ?? []) {
+    expect(t.function.name).toMatch(/^[a-zA-Z0-9_-]+$/);
+  }
+  // Dot map records the reverse mapping for each sanitized name.
+  expect(r.dotMap.size).toBe(2);
+});
+
 test('C1 — string user message round-trips as a user message', () => {
   const r = translateRequest({
     messages: [{ role: 'user', content: 'hello' }],

@@ -8,6 +8,28 @@ import type { ContentPart, Message, SystemPrompt, ToolDef } from '@polaris/core'
 export interface ChatRequest {
   readonly messages: ReadonlyArray<ChatMessage>;
   readonly tools?: ReadonlyArray<ChatTool>;
+  /**
+   * Forward map sanitized → original Polaris tool name. The stream
+   * translator uses this to map a `tool_calls[i].function.name` (which
+   * the backend echoes from the request) back to the dotted Polaris
+   * registry key (`fs.read`).
+   */
+  readonly dotMap: ReadonlyMap<string, string>;
+}
+
+/**
+ * Most OpenAI-compatible backends inherit OpenAI's `^[a-zA-Z0-9_-]+$`
+ * tool-name regex. Polaris uses dotted names (`fs.read`); we round-trip
+ * them through `__DOT__`.
+ */
+const NAME_SENTINEL = '__DOT__';
+
+export function sanitizeToolName(name: string): string {
+  return name.includes('.') ? name.split('.').join(NAME_SENTINEL) : name;
+}
+
+export function unsanitizeToolName(name: string): string {
+  return name.includes(NAME_SENTINEL) ? name.split(NAME_SENTINEL).join('.') : name;
 }
 
 export type ChatMessage =
@@ -55,15 +77,20 @@ export function translateRequest(opts: {
       messages.push(translateAssistant(m.content));
     }
   }
-  const tools: ChatTool[] | undefined = opts.tools?.map((t) => ({
-    type: 'function' as const,
-    function: {
-      name: t.name,
-      description: t.description,
-      parameters: t.inputSchema,
-    },
-  }));
-  return tools ? { messages, tools } : { messages };
+  const dotMap = new Map<string, string>();
+  const tools: ChatTool[] | undefined = opts.tools?.map((t) => {
+    const safeName = sanitizeToolName(t.name);
+    if (safeName !== t.name) dotMap.set(safeName, t.name);
+    return {
+      type: 'function' as const,
+      function: {
+        name: safeName,
+        description: t.description,
+        parameters: t.inputSchema,
+      },
+    };
+  });
+  return tools ? { messages, tools, dotMap } : { messages, dotMap };
 }
 
 function translateUserParts(parts: ReadonlyArray<ContentPart>, out: ChatMessage[]): void {
@@ -130,7 +157,9 @@ function translateAssistant(parts: ReadonlyArray<ContentPart>): ChatMessage {
         id: p.id,
         type: 'function',
         function: {
-          name: p.name,
+          // Same sanitization here as in the tool list — backends validate
+          // the function name on history items the same way.
+          name: sanitizeToolName(p.name),
           arguments: typeof p.input === 'string' ? p.input : JSON.stringify(p.input ?? {}),
         },
       });

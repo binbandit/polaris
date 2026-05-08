@@ -42,11 +42,21 @@ export interface ChatStreamChunk {
 /**
  * Translate Chat Completions stream chunks → NormalizedEvents. Pure with
  * respect to the input iterable — tests drive it with synthetic chunks.
+ *
+ * `opts.dotMap` carries the sanitized→original tool-name map produced by
+ * translateRequest, so a `tool_calls[i].function.name` echoed by the
+ * backend resolves to the registry entry the agent loop expects.
  */
+export interface TranslateEventsOptions {
+  readonly dotMap?: ReadonlyMap<string, string>;
+}
+
 export async function* translateEvents(
   chunks: AsyncIterable<ChatStreamChunk>,
   fallbackModel: string,
+  opts: TranslateEventsOptions = {},
 ): AsyncIterable<NormalizedEvent> {
+  const dotMap = opts.dotMap ?? new Map<string, string>();
   let started = false;
   let totalUsage: Usage = {
     inputTokens: 0,
@@ -80,7 +90,11 @@ export async function* translateEvents(
       for (const tc of choice.delta.tool_calls) {
         let buf = toolBuffers.get(tc.index);
         if (!buf) {
-          buf = { id: tc.id ?? '', name: tc.function?.name ?? '', args: '' };
+          const sanitizedName = tc.function?.name ?? '';
+          // Map back to the original Polaris tool name if we sanitized it
+          // on the way out.
+          const originalName = dotMap.get(sanitizedName) ?? sanitizedName;
+          buf = { id: tc.id ?? '', name: originalName, args: '' };
           toolBuffers.set(tc.index, buf);
           if (buf.id && buf.name) {
             yield { type: 'tool-call-start', id: ToolCallId(buf.id), name: buf.name };
@@ -88,7 +102,9 @@ export async function* translateEvents(
         } else {
           // Late id/name slices — some backends split them across chunks.
           if (tc.id && !buf.id) buf.id = tc.id;
-          if (tc.function?.name && !buf.name) buf.name = tc.function.name;
+          if (tc.function?.name && !buf.name) {
+            buf.name = dotMap.get(tc.function.name) ?? tc.function.name;
+          }
         }
         const argDelta = tc.function?.arguments;
         if (argDelta) {
@@ -206,7 +222,9 @@ export function createOpenAiCompatProvider(config: OpenAiCompatConfig): Provider
       try {
         // biome-ignore lint/suspicious/noExplicitAny: SDK boundary
         const stream = await (client.chat.completions as any).create(params, { signal });
-        yield* translateEvents(stream as AsyncIterable<ChatStreamChunk>, req.model);
+        yield* translateEvents(stream as AsyncIterable<ChatStreamChunk>, req.model, {
+          dotMap: t.dotMap,
+        });
       } catch (e) {
         if (signal?.aborted) {
           yield {

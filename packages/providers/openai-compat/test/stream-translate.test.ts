@@ -11,6 +11,40 @@ async function collect<T>(it: AsyncIterable<T>): Promise<T[]> {
   return out;
 }
 
+test('TS2 — sanitized tool name in chunk maps back to dotted Polaris name', async () => {
+  const out = await collect(
+    translateEvents(
+      events(
+        {
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  {
+                    index: 0,
+                    id: 'c1',
+                    type: 'function',
+                    function: { name: 'fs__DOT__read', arguments: '' },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+      ),
+      'm',
+      { dotMap: new Map([['fs__DOT__read', 'fs.read']]) },
+    ),
+  );
+  const start = out.find((e) => e.type === 'tool-call-start');
+  expect(start).toBeDefined();
+  if (start?.type === 'tool-call-start') {
+    expect(start.name).toBe('fs.read');
+  }
+});
+
 test('C8 — usage parses cached tokens out of input total', async () => {
   const out = await collect(
     translateEvents(

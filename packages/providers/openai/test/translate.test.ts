@@ -2,6 +2,38 @@ import { test, expect } from 'bun:test';
 import { translateRequest, translateStopReason } from '@/translate.ts';
 import { ToolCallId } from '@polaris/core';
 
+test('TS1 — dotted tool names are sanitized to OpenAI\'s allowed pattern', () => {
+  // OpenAI's API rejects tool names that don't match ^[a-zA-Z0-9_-]+$.
+  // Polaris uses dotted names (`fs.read`, `bash.run`); translate must
+  // produce names the OpenAI API accepts.
+  const r = translateRequest({
+    messages: [{ role: 'user', content: 'go' }],
+    tools: [
+      {
+        name: 'fs.read',
+        description: 'Read a file',
+        inputSchema: { type: 'object', properties: { path: { type: 'string' } } },
+        async execute() {
+          return null;
+        },
+      },
+      {
+        name: 'bash.run',
+        description: 'Run shell',
+        inputSchema: { type: 'object', additionalProperties: false },
+        async execute() {
+          return null;
+        },
+      },
+    ],
+  });
+
+  expect(r.tools?.length).toBe(2);
+  for (const t of r.tools ?? []) {
+    expect(t.name).toMatch(/^[a-zA-Z0-9_-]+$/);
+  }
+});
+
 test('translateRequest — string user message', () => {
   const r = translateRequest({
     messages: [{ role: 'user', content: 'hello' }],

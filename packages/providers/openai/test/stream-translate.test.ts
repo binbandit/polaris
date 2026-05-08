@@ -11,6 +11,47 @@ async function collect<T>(it: AsyncIterable<T>): Promise<T[]> {
   return out;
 }
 
+test('TS2 — function_call name comes back sanitized; translator maps it back', async () => {
+  // The provider sent `fs_read` (sanitized) on the request. OpenAI
+  // echoes that name back on the function_call. The agent loop needs
+  // the original Polaris name (`fs.read`) so it can look up the tool
+  // in the registry.
+  const out = await collect(
+    translateEvents(
+      events(
+        { type: 'response.created', response: { id: 'r', model: 'gpt-5.5' } },
+        {
+          type: 'response.output_item.added',
+          output_index: 0,
+          item: { type: 'function_call', call_id: 'c1', name: 'fs_read' },
+        },
+        {
+          type: 'response.function_call_arguments.done',
+          output_index: 0,
+          arguments: '{"path":"a.ts"}',
+        },
+        {
+          type: 'response.completed',
+          response: {
+            status: 'completed',
+            output: [{ type: 'function_call' }],
+            usage: { input_tokens: 5, output_tokens: 5, total_tokens: 10 },
+          },
+        },
+      ),
+      'gpt-5.5',
+      // Caller passes the forward-mapping the request used.
+      { dotMap: new Map([['fs_read', 'fs.read']]) },
+    ),
+  );
+
+  const start = out.find((e) => e.type === 'tool-call-start');
+  expect(start).toBeDefined();
+  if (start?.type === 'tool-call-start') {
+    expect(start.name).toBe('fs.read');
+  }
+});
+
 test('translateEvents — text-only response', async () => {
   const out = await collect(
     translateEvents(
