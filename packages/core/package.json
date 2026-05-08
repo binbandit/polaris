@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@polaris/plugin-api": "workspace:*",
+    "yaml": "^2.5.0",
     "zod": "^4.0.0"
   },
   "devDependencies": {
