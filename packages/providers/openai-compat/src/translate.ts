@@ -55,7 +55,15 @@ export function translateRequest(opts: {
       messages.push(translateAssistant(m.content));
     }
   }
-  return { messages };
+  const tools: ChatTool[] | undefined = opts.tools?.map((t) => ({
+    type: 'function' as const,
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: t.inputSchema,
+    },
+  }));
+  return tools ? { messages, tools } : { messages };
 }
 
 function translateUserParts(parts: ReadonlyArray<ContentPart>, out: ChatMessage[]): void {

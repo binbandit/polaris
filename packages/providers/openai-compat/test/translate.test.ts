@@ -9,6 +9,36 @@ test('C1 — string user message round-trips as a user message', () => {
   expect(r.messages).toEqual([{ role: 'user', content: 'hello' }]);
 });
 
+test('C4 — tools list becomes the function-tool array', () => {
+  const r = translateRequest({
+    messages: [{ role: 'user', content: 'go' }],
+    tools: [
+      {
+        name: 'search',
+        description: 'Search the web',
+        inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
+        async execute() {
+          return null;
+        },
+      },
+    ],
+  });
+  expect(r.tools?.length).toBe(1);
+  const t = r.tools?.[0];
+  expect(t?.type).toBe('function');
+  expect(t?.function.name).toBe('search');
+  expect(t?.function.description).toBe('Search the web');
+  expect(t?.function.parameters).toEqual({ type: 'object', properties: { q: { type: 'string' } } });
+});
+
+test('C4b — system prompt becomes the leading system message', () => {
+  const r = translateRequest({
+    system: { text: 'you are a helpful agent' },
+    messages: [{ role: 'user', content: 'hi' }],
+  });
+  expect(r.messages[0]).toEqual({ role: 'system', content: 'you are a helpful agent' });
+});
+
 test('C3 — tool-result becomes a tool role message tagged with tool_call_id', () => {
   const r = translateRequest({
     messages: [
