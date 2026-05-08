@@ -31,6 +31,67 @@ test('K2b — defaults: extra fields are ignored (forward-compat)', () => {
   expect(r.config.defaults.provider).toBe('openai');
 });
 
+test('K4 — mcpServers section: stdio entry round-trips', () => {
+  const r = parseConfig({
+    mcpServers: {
+      github: { command: 'node', args: ['server.js'], env: { GITHUB_TOKEN: 'x' } },
+    },
+  });
+  expect(r.diagnostics).toEqual([]);
+  expect(r.config.mcpServers.github).toBeDefined();
+  const cfg = r.config.mcpServers.github as { command?: string; args?: string[] };
+  expect(cfg.command).toBe('node');
+  expect(cfg.args).toEqual(['server.js']);
+});
+
+test('K4b — mcpServers: bad entry drops with diagnostic, others survive', () => {
+  const r = parseConfig({
+    mcpServers: {
+      good: { command: 'node' },
+      bad: { foo: 'no command or url here' },
+    },
+  });
+  expect(r.config.mcpServers.good).toBeDefined();
+  expect(r.config.mcpServers.bad).toBeUndefined();
+  expect(r.diagnostics.some((d) => d.section.startsWith('mcpServers'))).toBe(true);
+});
+
+test('K4c — mcpServers: http entry inferred from `url`', () => {
+  const r = parseConfig({
+    mcpServers: { linear: { url: 'https://mcp.linear.app/sse' } },
+  });
+  expect(r.diagnostics).toEqual([]);
+  const cfg = r.config.mcpServers.linear as { type?: string; url?: string };
+  expect(cfg.type).toBe('http');
+  expect(cfg.url).toBe('https://mcp.linear.app/sse');
+});
+
+test('K5 — hooks section: declarative entries round-trip', () => {
+  const r = parseConfig({
+    hooks: [
+      { event: 'tool.before', command: './scripts/log-tool.sh', toolMatch: 'fs.*' },
+      { event: 'session.end', command: 'echo done' },
+    ],
+  });
+  expect(r.diagnostics).toEqual([]);
+  expect(r.config.hooks.length).toBe(2);
+  expect(r.config.hooks[0]?.event).toBe('tool.before');
+  expect(r.config.hooks[0]?.toolMatch).toBe('fs.*');
+});
+
+test('K5b — hooks: bad entry drops, others survive', () => {
+  const r = parseConfig({
+    hooks: [
+      { event: 'tool.before', command: 'echo a' },
+      { event: 'invalid.event', command: 'noop' },
+      { event: 'tool.after' /* missing command */ },
+      { event: 'session.start', command: 'echo c' },
+    ],
+  });
+  expect(r.config.hooks.length).toBe(2);
+  expect(r.diagnostics.length).toBeGreaterThanOrEqual(2);
+});
+
 test('K3 — permissions section: default + rules round-trip', () => {
   const r = parseConfig({
     permissions: {
