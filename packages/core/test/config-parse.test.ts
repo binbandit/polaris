@@ -10,6 +10,21 @@ test('K1 — parseConfig({}) returns the empty/default ParsedConfig', () => {
   expect(r.config.hooks).toEqual([]);
 });
 
+test('K6 — one bad section never blocks the others', () => {
+  const r = parseConfig({
+    defaults: { provider: 'anthropic' },
+    permissions: 'this is wrong shape',
+    mcpServers: { good: { command: 'node' } },
+    hooks: [{ event: 'tool.before', command: 'echo' }],
+  });
+  // Permissions is gone, but everything else loaded.
+  expect(r.config.defaults.provider).toBe('anthropic');
+  expect(r.config.permissions).toBeUndefined();
+  expect(r.config.mcpServers.good).toBeDefined();
+  expect(r.config.hooks.length).toBe(1);
+  expect(r.diagnostics.some((d) => d.section === 'permissions')).toBe(true);
+});
+
 test('K2 — defaults section round-trips provider, model, systemPrompt', () => {
   const r = parseConfig({
     defaults: {
