@@ -117,100 +117,8 @@ export function createAnthropicProvider(config: AnthropicProviderConfig = {}): P
         headers,
       });
 
-      // Track names per content block index → tool call id mapping.
-      const toolByIndex = new Map<number, { id: ToolCallId; name: string; jsonBuf: string }>();
-      let totalUsage: Usage = {
-        inputTokens: 0,
-        outputTokens: 0,
-        cacheReadInputTokens: 0,
-        cacheWriteInputTokens: 0,
-        reasoningTokens: 0,
-        totalTokens: 0,
-      };
-
       try {
-        for await (const event of stream as AsyncIterable<AnthropicStreamEvent>) {
-          switch (event.type) {
-            case 'message_start': {
-              const msgId = MessageId(event.message?.id ?? 'unknown');
-              yield {
-                type: 'message-start',
-                messageId: msgId,
-                model: event.message?.model ?? req.model,
-              };
-              const u = event.message?.usage;
-              if (u) {
-                totalUsage = applyUsage(totalUsage, u);
-                yield { type: 'usage', usage: totalUsage };
-              }
-              break;
-            }
-            case 'content_block_start': {
-              if (event.content_block?.type === 'tool_use') {
-                const id = ToolCallId(event.content_block.id);
-                toolByIndex.set(event.index, { id, name: event.content_block.name, jsonBuf: '' });
-                yield { type: 'tool-call-start', id, name: event.content_block.name };
-              } else if (event.content_block?.type === 'thinking') {
-                // Thinking block opening — deltas will follow.
-              }
-              break;
-            }
-            case 'content_block_delta': {
-              const d = event.delta;
-              if (!d) break;
-              if (d.type === 'text_delta') {
-                yield { type: 'text-delta', text: d.text };
-              } else if (d.type === 'thinking_delta') {
-                yield { type: 'thinking-delta', text: d.thinking };
-              } else if (d.type === 'signature_delta') {
-                yield { type: 'thinking-signature', signature: d.signature };
-              } else if (d.type === 'input_json_delta') {
-                const t = toolByIndex.get(event.index);
-                if (t) {
-                  t.jsonBuf += d.partial_json;
-                  yield { type: 'tool-call-delta', id: t.id, jsonDelta: d.partial_json };
-                }
-              }
-              break;
-            }
-            case 'content_block_stop': {
-              const t = toolByIndex.get(event.index);
-              if (t) {
-                let parsed: unknown = {};
-                try {
-                  parsed = t.jsonBuf ? JSON.parse(t.jsonBuf) : {};
-                } catch (e) {
-                  throw new StreamProtocolError(
-                    `Anthropic returned malformed tool-use JSON for ${t.name}: ${(e as Error).message}`,
-                    { provider: 'anthropic', raw: t.jsonBuf },
-                  );
-                }
-                yield { type: 'tool-call-end', id: t.id, input: parsed };
-                toolByIndex.delete(event.index);
-              }
-              break;
-            }
-            case 'message_delta': {
-              if (event.usage) {
-                totalUsage = applyUsage(totalUsage, event.usage);
-                yield { type: 'usage', usage: totalUsage };
-              }
-              if (event.delta?.stop_reason) {
-                yield {
-                  type: 'message-end',
-                  usage: totalUsage,
-                  stopReason: translateStopReason(event.delta.stop_reason),
-                };
-              }
-              break;
-            }
-            case 'message_stop':
-              break;
-            default:
-              // Unknown event — preserve as raw for the session log.
-              yield { type: 'provider-raw', provider: 'anthropic', payload: event };
-          }
-        }
+        yield* translateEvents(stream as AsyncIterable<AnthropicStreamEvent>, req.model);
       } catch (e) {
         if (signal?.aborted) {
           yield {
@@ -228,6 +136,106 @@ export function createAnthropicProvider(config: AnthropicProviderConfig = {}): P
       }
     },
   };
+}
+
+/**
+ * Translate Anthropic Messages API stream events to NormalizedEvents. Pure
+ * with respect to the input iterable — no I/O, no SDK calls — so tests can
+ * exercise the mapping with a synthetic event sequence.
+ */
+export async function* translateEvents(
+  events: AsyncIterable<AnthropicStreamEvent>,
+  fallbackModel: string,
+): AsyncIterable<NormalizedEvent> {
+  const toolByIndex = new Map<number, { id: ToolCallId; name: string; jsonBuf: string }>();
+  let totalUsage: Usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadInputTokens: 0,
+    cacheWriteInputTokens: 0,
+    reasoningTokens: 0,
+    totalTokens: 0,
+  };
+
+  for await (const event of events) {
+    switch (event.type) {
+      case 'message_start': {
+        const msgId = MessageId(event.message?.id ?? 'unknown');
+        yield {
+          type: 'message-start',
+          messageId: msgId,
+          model: event.message?.model ?? fallbackModel,
+        };
+        const u = event.message?.usage;
+        if (u) {
+          totalUsage = applyUsage(totalUsage, u);
+          yield { type: 'usage', usage: totalUsage };
+        }
+        break;
+      }
+      case 'content_block_start': {
+        if (event.content_block?.type === 'tool_use') {
+          const id = ToolCallId(event.content_block.id);
+          toolByIndex.set(event.index, { id, name: event.content_block.name, jsonBuf: '' });
+          yield { type: 'tool-call-start', id, name: event.content_block.name };
+        }
+        break;
+      }
+      case 'content_block_delta': {
+        const d = event.delta;
+        if (!d) break;
+        if (d.type === 'text_delta') {
+          yield { type: 'text-delta', text: d.text };
+        } else if (d.type === 'thinking_delta') {
+          yield { type: 'thinking-delta', text: d.thinking };
+        } else if (d.type === 'signature_delta') {
+          yield { type: 'thinking-signature', signature: d.signature };
+        } else if (d.type === 'input_json_delta') {
+          const t = toolByIndex.get(event.index);
+          if (t) {
+            t.jsonBuf += d.partial_json;
+            yield { type: 'tool-call-delta', id: t.id, jsonDelta: d.partial_json };
+          }
+        }
+        break;
+      }
+      case 'content_block_stop': {
+        const t = toolByIndex.get(event.index);
+        if (t) {
+          let parsed: unknown = {};
+          try {
+            parsed = t.jsonBuf ? JSON.parse(t.jsonBuf) : {};
+          } catch (e) {
+            throw new StreamProtocolError(
+              `Anthropic returned malformed tool-use JSON for ${t.name}: ${(e as Error).message}`,
+              { provider: 'anthropic', raw: t.jsonBuf },
+            );
+          }
+          yield { type: 'tool-call-end', id: t.id, input: parsed };
+          toolByIndex.delete(event.index);
+        }
+        break;
+      }
+      case 'message_delta': {
+        if (event.usage) {
+          totalUsage = applyUsage(totalUsage, event.usage);
+          yield { type: 'usage', usage: totalUsage };
+        }
+        if (event.delta?.stop_reason) {
+          yield {
+            type: 'message-end',
+            usage: totalUsage,
+            stopReason: translateStopReason(event.delta.stop_reason),
+          };
+        }
+        break;
+      }
+      case 'message_stop':
+        break;
+      default:
+        yield { type: 'provider-raw', provider: 'anthropic', payload: event };
+    }
+  }
 }
 
 interface AnthropicUsageRaw {
