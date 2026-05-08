@@ -79,6 +79,41 @@ test('HR2+HR3 — reload re-imports the file and swaps the registered tool', asy
   });
 });
 
+test('HR5 — broken plugin file: reload returns error, old version stays active', async () => {
+  await withTmp(async (dir) => {
+    const path = resolve(dir, 'demo.ts');
+    writeFileSync(path, PLUGIN_V1);
+    await using engine = createEngine({ storagePath: ':memory:' });
+    const handle = await loadPluginFromFile(engine, path, '0.0.0');
+    expect(engine.tools.get('demo.greet')?.description).toBe('greet (v1)');
+
+    // Break the file with a syntax error.
+    writeFileSync(path, 'this is not valid typescript at all !@#$ {');
+    const result = await handle.reload();
+    expect(result.status).toBe('error');
+    if (result.status === 'error') {
+      expect(result.error).toBeDefined();
+    }
+
+    // Old plugin still works — the probe failed before we yanked.
+    expect(engine.tools.get('demo.greet')?.description).toBe('greet (v1)');
+  });
+});
+
+test('HR5b — plugin with no default export: reload error, old stays', async () => {
+  await withTmp(async (dir) => {
+    const path = resolve(dir, 'demo.ts');
+    writeFileSync(path, PLUGIN_V1);
+    await using engine = createEngine({ storagePath: ':memory:' });
+    const handle = await loadPluginFromFile(engine, path, '0.0.0');
+
+    writeFileSync(path, `export const notDefault = 1;`);
+    const result = await handle.reload();
+    expect(result.status).toBe('error');
+    expect(engine.tools.get('demo.greet')).toBeDefined();
+  });
+});
+
 test('HR4 — old plugin\\u2019s asyncDispose runs during reload', async () => {
   await withTmp(async (dir) => {
     const path = resolve(dir, 'demo.ts');
