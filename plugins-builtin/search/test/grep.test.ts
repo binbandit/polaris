@@ -51,6 +51,26 @@ test('search.grep returns line, column, and snippet per hit', async () => {
   }
 });
 
+test('search.grep restricts search to files matching the glob filter', async () => {
+  const h = await makeHarness(searchPlugin);
+  try {
+    await Bun.write(`${h.cwd}/keep.ts`, 'TARGET in ts\n');
+    await Bun.write(`${h.cwd}/skip.md`, 'TARGET in md\n');
+    await Bun.write(`${h.cwd}/nested/also.ts`, 'TARGET nested\n');
+
+    const r = await h.invoke('search.grep', { pattern: 'TARGET', glob: '**/*.ts' });
+
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') {
+      const matches = r.output as Array<{ path: string }>;
+      const paths = matches.map((m) => m.path).sort();
+      expect(paths).toEqual(['keep.ts', 'nested/also.ts']);
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
 test('search.grep accepts a regex pattern when regex=true', async () => {
   const h = await makeHarness(searchPlugin);
   try {
