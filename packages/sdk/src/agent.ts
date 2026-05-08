@@ -1,23 +1,14 @@
 import {
-  type AgentLoop,
   computeCostMicroUsd,
-  createAgentLoop,
-  createEventBus,
-  createHookRegistry,
-  createMatcher,
-  createPluginHost,
-  createProviderRegistry,
-  createSessionStore,
-  createToolRegistry,
-  createToolRuntime,
-  DEFAULT_POLICY,
+  createEngine,
   denyAllElicitation,
   type ElicitFn,
+  type Engine,
   type EngineEventMap,
   type EventBus,
   type HookRegistry,
+  loadPluginInto,
   type Message,
-  makeElicitFn,
   TurnId as mkTurnId,
   newId,
   type PermissionPolicy,
@@ -31,17 +22,25 @@ import {
   type ToolRegistry,
   type TurnId,
   type Usage,
-  validateJsonSchema,
+  makeElicitFn,
   ZERO_USAGE,
 } from '@polaris/core';
 import type { PluginDefinition } from '@polaris/plugin-api';
 
+const SDK_VERSION = '0.0.0';
+
 /**
- * High-level façade. Wires the engine pieces together with sane defaults so
- * an SDK consumer can get to "run a prompt" in three lines:
+ * High-level façade. Sits on top of the Engine Module and adds:
+ *   - per-turn session bookkeeping (createTurn → finishTurn → setHead → cumulative usage)
+ *   - the `run` / `prompt` / `streamEvents` Interface most embedders want
+ *   - history reconstruction from stored turns
+ *
+ * Anything *engine-shaped* — the bus, registries, matcher, runtime, loop —
+ * comes straight from the Engine Module. Both this SDK Adapter and the
+ * future server Adapter share that wiring.
  *
  *   const agent = await createAgent({ provider: anthropic(), plugins: [fs] });
- *   for await (const e of agent.streamPrompt('Hello!')) console.log(e);
+ *   for await (const e of agent.streamEvents({ text: 'Hello!' })) console.log(e);
  */
 export interface Agent extends AsyncDisposable {
   readonly bus: EventBus<EngineEventMap>;
@@ -77,23 +76,14 @@ export interface AgentOptions {
 }
 
 export interface RunOptions {
-  /** User input text. */
   readonly text: string;
-  /** Existing session id, or omit to start a new one. */
   readonly sessionId?: SessionId;
-  /** Override model for this turn. */
   readonly model?: string;
-  /** Optional override system prompt. */
   readonly system?: SystemPrompt;
-  /** Cancel via signal. */
   readonly signal?: AbortSignal;
-  /** Override provider id (must be registered). */
   readonly providerId?: string;
-  /** Tool-turn cap. */
   readonly maxToolTurns?: number;
-  /** Provider-specific knobs. */
   readonly providerOptions?: import('@polaris/core').StreamRequest['providerOptions'];
-  /** Reasoning. */
   readonly reasoning?: import('@polaris/core').StreamRequest['reasoning'];
 }
 
@@ -116,64 +106,31 @@ export type StreamPacket =
   | { readonly type: 'final'; readonly result: RunResult };
 
 export async function createAgent(opts: AgentOptions): Promise<Agent> {
-  const cwd = opts.cwd ?? process.cwd();
-  const polarisDir = `${cwd}/.polaris`;
-  await Bun.write(`${polarisDir}/.keep`, ''); // ensures dir exists
-  const storagePath = opts.storagePath ?? `${polarisDir}/sessions.sqlite`;
+  const engine: Engine = createEngine({
+    cwd: opts.cwd,
+    policy: opts.policy,
+    storagePath: opts.storagePath,
+  });
 
-  const bus = createEventBus<EngineEventMap>();
-  const tools = createToolRegistry();
-  const hooks = createHookRegistry(bus);
-  const providers = createProviderRegistry();
-  const matcher = createMatcher(opts.policy ?? DEFAULT_POLICY);
-  const sessions = createSessionStore({ path: storagePath });
   const elicit: ElicitFn = opts.elicit ?? makeElicitFn(denyAllElicitation);
 
   if (opts.provider) {
-    providers.register(opts.provider, 'sdk');
+    engine.providers.register(opts.provider, 'sdk');
   }
 
   // Load plugins eagerly. M1 will introduce lazy activation matching.
   for (const plugin of opts.plugins ?? []) {
-    const host = createPluginHost({
-      polarisVersion: '0.0.0',
-      project: { root: cwd, polarisDir, cwd },
-      toolRegistry: tools,
-      hookRegistry: hooks,
-      providers,
-      bus,
-      pluginId: plugin.name,
-      grantedEnv: collectEnvCaps(plugin.capabilities ?? []),
-    });
-    try {
-      await plugin.setup({ host, settings: undefined as never, log: host.log });
-      bus.emit('plugin.loaded', { id: plugin.name, version: plugin.version });
-    } catch (e) {
-      const err =
-        e instanceof PolarisError
-          ? e
-          : new PolarisError('PLUGIN_SETUP_FAILED', (e as Error).message, { cause: e });
-      bus.emit('plugin.error', { id: plugin.name, error: err });
-    }
+    await loadPluginInto(engine, plugin, SDK_VERSION);
   }
-
-  const toolRuntime = createToolRuntime({
-    bus,
-    hooks,
-    matcher,
-    validate: validateJsonSchema,
-  });
-
-  const loop: AgentLoop = createAgentLoop({ bus, tools, toolRuntime, hooks });
 
   function pickProvider(id: string | undefined): Provider {
     if (id) {
-      const p = providers.get(id);
+      const p = engine.providers.get(id);
       if (!p) throw new PolarisError('PROVIDER_NOT_FOUND', `No provider with id '${id}'`);
       return p;
     }
     if (opts.provider) return opts.provider;
-    const list = providers.list();
+    const list = engine.providers.list();
     if (list.length === 0) throw new PolarisError('NO_PROVIDER', 'No provider configured');
     return list[0]!;
   }
@@ -181,8 +138,6 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
   function pickModel(provider: Provider, override?: string): string {
     if (override) return override;
     if (opts.defaultModel) return opts.defaultModel;
-    // Best-effort: use the first model the provider declares.
-    // The CLI/SDK should set defaultModel explicitly for predictability.
     throw new PolarisError(
       'NO_DEFAULT_MODEL',
       `Set defaultModel in createAgent or pass model in run()`,
@@ -192,16 +147,16 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
 
   async function getOrCreateSession(id?: SessionId): Promise<SessionId> {
     if (id) {
-      const existing = sessions.getSession(id);
+      const existing = engine.sessions.getSession(id);
       if (existing) return id;
     }
-    const created = sessions.createSession({ cwd });
-    bus.emit('session.start', { sessionId: created.id });
+    const created = engine.sessions.createSession({ cwd: engine.cwd });
+    engine.bus.emit('session.start', { sessionId: created.id });
     return created.id;
   }
 
   function buildHistory(sessionId: SessionId): readonly Message[] {
-    const turns = sessions.listTurns(sessionId);
+    const turns = engine.sessions.listTurns(sessionId);
     const history: Message[] = [];
     for (const t of turns) {
       history.push(t.request);
@@ -224,38 +179,38 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
   }
 
   const agent: Agent = {
-    bus,
-    tools,
-    hooks,
-    providers,
-    sessions,
+    bus: engine.bus,
+    tools: engine.tools,
+    hooks: engine.hooks,
+    providers: engine.providers,
+    sessions: engine.sessions,
+
     async run(runOpts) {
       const provider = pickProvider(runOpts.providerId);
       const model = pickModel(provider, runOpts.model);
       const sessionId = await getOrCreateSession(runOpts.sessionId);
       const history = buildHistory(sessionId);
-      const turn = sessions.createTurn({
+      const turn = engine.sessions.createTurn({
         sessionId,
-        parent: sessions.getSession(sessionId)?.headTurnId ?? null,
+        parent: engine.sessions.getSession(sessionId)?.headTurnId ?? null,
         request: { role: 'user', content: runOpts.text },
         model,
         providerId: provider.id,
       });
-      bus.emit('turn.start', { sessionId, turnId: turn.id });
+      engine.bus.emit('turn.start', { sessionId, turnId: turn.id });
 
       const signal = runOpts.signal ?? new AbortController().signal;
       const userMessage: Message = { role: 'user', content: runOpts.text };
-
       const pricing = (await provider.models()).find((m) => m.id === model)?.pricing;
 
-      const result = await loop.run({
+      const result = await engine.loop.run({
         turnId: turn.id,
         provider,
         model,
         system: runOpts.system ?? opts.system,
         history,
         userMessage,
-        cwd,
+        cwd: engine.cwd,
         signal,
         elicit,
         providerOptions: runOpts.providerOptions,
@@ -264,7 +219,7 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
         pricing,
       });
 
-      sessions.finishTurn(turn.id, {
+      engine.sessions.finishTurn(turn.id, {
         state: result.stopReason === 'cancelled' ? 'cancelled' : 'done',
         stopReason: result.stopReason,
         usage: result.usage,
@@ -288,11 +243,10 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
           approval: null,
         })),
       });
-      sessions.setHead(sessionId, turn.id);
-      sessions.appendUsage(sessionId, result.usage);
-      bus.emit('turn.end', { sessionId, turnId: turn.id, usage: result.usage });
+      engine.sessions.setHead(sessionId, turn.id);
+      engine.sessions.appendUsage(sessionId, result.usage);
+      engine.bus.emit('turn.end', { sessionId, turnId: turn.id, usage: result.usage });
 
-      // Concatenate assistant text for the convenient `text` return.
       const text = result.messages
         .flatMap((m) => m.content)
         .filter((p) => p.type === 'text')
@@ -314,6 +268,7 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
         })),
       };
     },
+
     async *streamEvents(runOpts) {
       const queue: StreamPacket[] = [];
       let resolve: (() => void) | null = null;
@@ -330,14 +285,24 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
       }
 
       const subs = [
-        bus.on('stream.event', (e) =>
+        engine.bus.on('stream.event', (e) =>
           enqueue({ type: 'engine', event: 'stream.event', payload: e }),
         ),
-        bus.on('tool.before', (e) => enqueue({ type: 'engine', event: 'tool.before', payload: e })),
-        bus.on('tool.after', (e) => enqueue({ type: 'engine', event: 'tool.after', payload: e })),
-        bus.on('tool.error', (e) => enqueue({ type: 'engine', event: 'tool.error', payload: e })),
-        bus.on('usage.tick', (e) => enqueue({ type: 'engine', event: 'usage.tick', payload: e })),
-        bus.on('hook.fired', (e) => enqueue({ type: 'engine', event: 'hook.fired', payload: e })),
+        engine.bus.on('tool.before', (e) =>
+          enqueue({ type: 'engine', event: 'tool.before', payload: e }),
+        ),
+        engine.bus.on('tool.after', (e) =>
+          enqueue({ type: 'engine', event: 'tool.after', payload: e }),
+        ),
+        engine.bus.on('tool.error', (e) =>
+          enqueue({ type: 'engine', event: 'tool.error', payload: e }),
+        ),
+        engine.bus.on('usage.tick', (e) =>
+          enqueue({ type: 'engine', event: 'usage.tick', payload: e }),
+        ),
+        engine.bus.on('hook.fired', (e) =>
+          enqueue({ type: 'engine', event: 'hook.fired', payload: e }),
+        ),
       ];
 
       const finalP = agent
@@ -367,22 +332,15 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
         for (const s of subs) s.dispose();
       }
     },
+
     async prompt(text, opts) {
       return agent.run({ text, ...opts });
     },
+
     async [Symbol.asyncDispose]() {
-      bus.clear();
-      await sessions[Symbol.asyncDispose]();
+      await engine[Symbol.asyncDispose]();
     },
   };
 
   return agent;
-}
-
-function collectEnvCaps(caps: readonly string[]): Set<string> {
-  const out = new Set<string>();
-  for (const c of caps) {
-    if (c.startsWith('env:')) out.add(c.slice(4));
-  }
-  return out;
 }
