@@ -84,6 +84,7 @@ export {
   computeCostMicroUsd,
   DEFAULT_POLICY,
   denyAllElicitation,
+  HookId,
   makeElicitFn,
   mergePolicies,
   MessageId,
@@ -95,6 +96,7 @@ export {
   ToolCallId,
   ToolError,
   TurnId,
+  YOLO_POLICY,
   ZERO_USAGE,
 } from '@polaris/core';
 export type { ActivationTriggers, PluginDefinition, PluginManifest } from '@polaris/plugin-api';

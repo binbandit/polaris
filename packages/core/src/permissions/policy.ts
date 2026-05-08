@@ -22,6 +22,32 @@ export const DEFAULT_POLICY: PermissionPolicy = {
 };
 
 /**
+ * YOLO policy — auto-approves every tool that isn't explicitly denied.
+ *
+ * The research is unambiguous about why this default-off matters:
+ *   - Goose Operation Pale Fire (Jan 2026): invisible-Unicode prompt
+ *     injection in a recipe triggered tools because YOLO was on.
+ *   - Roo Code's auto-approve terminal-exec class trips enterprise CVE.
+ *   - Crush 16-hour YOLO CPU melt via auto-approved infinite loop.
+ *
+ * So this policy keeps the *hard denies* from DEFAULT_POLICY (writes to
+ * .env*, .git/, etc.) and otherwise sets default='allow'. The CLI also
+ * pairs this with:
+ *   - a loud banner on every turn
+ *   - a budget cap that halts runaway loops
+ * — both opt-in friction the research literally recommends.
+ *
+ * Use only when you understand the implications. The flag is named
+ * `--yolo` deliberately so callers can't pretend they didn't know.
+ */
+export const YOLO_POLICY: PermissionPolicy = {
+  default: 'allow',
+  trustReadOnly: false,
+  scanInjections: true,
+  rules: DEFAULT_POLICY.rules.filter((r) => r.decision === 'deny'),
+};
+
+/**
  * Merge layered policies. Earlier layers (enterprise) take precedence over
  * later layers (project) — but explicit `deny` rules from any layer always win.
  */

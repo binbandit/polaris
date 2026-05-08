@@ -12,7 +12,14 @@ import {
   createVllmProvider,
 } from '@polaris/provider-openai-compat';
 import type { Provider, SessionId as SessionIdT } from '@polaris/sdk';
-import { createAgent, loadProjectConfig, makeElicitFn, SessionId } from '@polaris/sdk';
+import {
+  createAgent,
+  HookId,
+  loadProjectConfig,
+  makeElicitFn,
+  SessionId,
+  YOLO_POLICY,
+} from '@polaris/sdk';
 import { defineCommand } from 'citty';
 import pc from 'picocolors';
 import { createTtyElicitation } from '@/elicit.ts';
@@ -50,6 +57,22 @@ function pickProvider(opts: { providerArg?: string; modelArg?: string }): Picked
       return { provider: createVllmProvider(), defaultModel: opts.modelArg ?? 'local-model' };
     default:
       return { provider: createAnthropicProvider(), defaultModel: DEFAULT_ANTHROPIC_MODEL };
+  }
+}
+
+function printYoloBanner(useColor: boolean, budget: number): void {
+  const lines = [
+    '╭─────────────────────────────────────────────────────────────╮',
+    '│                                                             │',
+    '│   ⚠  YOLO MODE ACTIVE                                       │',
+    `│      auto-approve up to ${String(budget).padEnd(4)} tool calls (then halts)    │`,
+    '│      hard denies (.env, .git/) still enforced               │',
+    '│                                                             │',
+    '╰─────────────────────────────────────────────────────────────╯',
+  ];
+  for (const l of lines) {
+    if (useColor) process.stderr.write(`${pc.yellow(l)}\n`);
+    else process.stderr.write(`${l}\n`);
   }
 }
 
@@ -99,6 +122,16 @@ export const runCommand = defineCommand({
       description:
         "Provider: anthropic (default), openai, ollama, openrouter, groq, lmstudio, vllm. Sniffed from --model when omitted.",
     },
+    yolo: {
+      type: 'boolean',
+      description:
+        'Auto-approve every tool call except hard denies (.env, .git/). Banner on every turn. Use only when you understand the implications.',
+    },
+    'yolo-budget': {
+      type: 'string',
+      description:
+        'Max auto-approvals before YOLO halts (defends infinite loops). Default 50.',
+    },
   },
   async run({ args }) {
     const rawPrompt: unknown = (args as { prompt?: unknown }).prompt;
@@ -128,6 +161,17 @@ export const runCommand = defineCommand({
     // below.
     const cfg = loadProjectConfig(cwd);
 
+    // YOLO: --yolo overrides any config policy. Hard denies still apply.
+    const yolo = Boolean(args.yolo);
+    const yoloBudget = yolo ? Number(args['yolo-budget'] ?? 50) : Infinity;
+    const policy = yolo
+      ? YOLO_POLICY
+      : cfg.config.permissions;
+
+    if (yolo) {
+      printYoloBanner(useColor, yoloBudget);
+    }
+
     await using agent = await createAgent({
       provider,
       plugins: [
@@ -141,8 +185,36 @@ export const runCommand = defineCommand({
       cwd,
       defaultModel: args.model ?? defaultModel,
       elicit: makeElicitFn(createTtyElicitation()),
-      ...(cfg.config.permissions ? { policy: cfg.config.permissions } : {}),
+      ...(policy ? { policy } : {}),
     });
+
+    // YOLO budget — register a tool.before hook that halts after N
+    // auto-approvals. Defends Crush-class runaway loops where the model
+    // keeps invoking tools indefinitely.
+    if (yolo && Number.isFinite(yoloBudget)) {
+      let used = 0;
+      agent.hooks.register({
+        id: 'cli.yolo-budget' as never,
+        event: 'tool.before',
+        source: 'yolo',
+        priority: -1,
+        handler: () => {
+          if (used >= yoloBudget) {
+            return {
+              action: 'deny' as const,
+              message: `YOLO budget exhausted (${yoloBudget}/${yoloBudget}). Re-run without --yolo or with a larger --yolo-budget to continue.`,
+            };
+          }
+          used += 1;
+          if (live) {
+            process.stdout.write(
+              pc.yellow(`[yolo] auto-approved (${used}/${yoloBudget})\n`),
+            );
+          }
+          return undefined;
+        },
+      });
+    }
 
     // Surface config diagnostics so misconfigured users see why something
     // didn't load.
