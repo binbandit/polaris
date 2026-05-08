@@ -1,9 +1,42 @@
 import { test, expect } from 'bun:test';
 import { translateRequest } from '../src/translate.ts';
+import { ToolCallId } from '@polaris/core';
 
 test('C1 — string user message round-trips as a user message', () => {
   const r = translateRequest({
     messages: [{ role: 'user', content: 'hello' }],
   });
   expect(r.messages).toEqual([{ role: 'user', content: 'hello' }]);
+});
+
+test('C2 — assistant tool-use becomes a tool_calls field on the assistant message', () => {
+  const r = translateRequest({
+    messages: [
+      {
+        role: 'assistant',
+        content: [
+          { type: 'text', text: 'Looking that up.' },
+          {
+            type: 'tool-use',
+            id: ToolCallId('call_42'),
+            name: 'search',
+            input: { q: 'test' },
+          },
+        ],
+      },
+    ],
+  });
+  expect(r.messages.length).toBe(1);
+  const m = r.messages[0] as {
+    role: string;
+    content: string | null;
+    tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }>;
+  };
+  expect(m.role).toBe('assistant');
+  expect(m.content).toBe('Looking that up.');
+  expect(m.tool_calls?.length).toBe(1);
+  expect(m.tool_calls?.[0]?.id).toBe('call_42');
+  expect(m.tool_calls?.[0]?.type).toBe('function');
+  expect(m.tool_calls?.[0]?.function.name).toBe('search');
+  expect(JSON.parse(m.tool_calls?.[0]?.function.arguments ?? '{}')).toEqual({ q: 'test' });
 });

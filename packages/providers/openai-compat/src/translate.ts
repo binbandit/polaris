@@ -1,4 +1,4 @@
-import type { Message, SystemPrompt, ToolDef } from '@polaris/core';
+import type { ContentPart, Message, SystemPrompt, ToolDef } from '@polaris/core';
 
 /**
  * Translate Polaris messages → Chat Completions request params.
@@ -12,8 +12,18 @@ export interface ChatRequest {
 
 export type ChatMessage =
   | { readonly role: 'user'; readonly content: string }
-  | { readonly role: 'assistant'; readonly content: string | null }
-  | { readonly role: 'system'; readonly content: string };
+  | { readonly role: 'system'; readonly content: string }
+  | {
+      readonly role: 'assistant';
+      readonly content: string | null;
+      readonly tool_calls?: ReadonlyArray<ChatToolCall>;
+    };
+
+export interface ChatToolCall {
+  readonly id: string;
+  readonly type: 'function';
+  readonly function: { readonly name: string; readonly arguments: string };
+}
 
 export interface ChatTool {
   readonly type: 'function';
@@ -30,12 +40,42 @@ export function translateRequest(opts: {
   tools?: readonly ToolDef[];
 }): ChatRequest {
   const messages: ChatMessage[] = [];
+  if (opts.system) {
+    messages.push({ role: 'system', content: opts.system.text });
+  }
   for (const m of opts.messages) {
     if (m.role === 'user') {
       if (typeof m.content === 'string') {
         messages.push({ role: 'user', content: m.content });
       }
+    } else {
+      messages.push(translateAssistant(m.content));
     }
   }
   return { messages };
+}
+
+function translateAssistant(parts: ReadonlyArray<ContentPart>): ChatMessage {
+  // Concatenate text parts; collect tool-use parts into tool_calls.
+  const textChunks: string[] = [];
+  const toolCalls: ChatToolCall[] = [];
+  for (const p of parts) {
+    if (p.type === 'text') {
+      textChunks.push(p.text);
+    } else if (p.type === 'tool-use') {
+      toolCalls.push({
+        id: p.id,
+        type: 'function',
+        function: {
+          name: p.name,
+          arguments: typeof p.input === 'string' ? p.input : JSON.stringify(p.input ?? {}),
+        },
+      });
+    }
+    // thinking parts have no Chat Completions equivalent; dropped.
+  }
+  const content = textChunks.length > 0 ? textChunks.join('') : null;
+  return toolCalls.length > 0
+    ? { role: 'assistant', content, tool_calls: toolCalls }
+    : { role: 'assistant', content };
 }
