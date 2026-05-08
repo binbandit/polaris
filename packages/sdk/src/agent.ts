@@ -1,4 +1,5 @@
 import {
+  COMPACTION_MARKER,
   composeSystemPrompt,
   computeCostMicroUsd,
   createEngine,
@@ -8,6 +9,7 @@ import {
   type EngineEventMap,
   type EventBus,
   type HookRegistry,
+  listTurnsSinceCompaction,
   loadPluginInto,
   loadSkillsDir,
   type Message,
@@ -179,10 +181,13 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
   }
 
   function buildHistory(sessionId: SessionId): readonly Message[] {
-    const turns = engine.sessions.listTurns(sessionId);
+    // Slice at the most recent compaction so rolled-up turns never reach the
+    // model. The compaction turn itself stays — its content is the summary
+    // that anchors the new history root.
+    const turns = listTurnsSinceCompaction(engine.sessions, sessionId);
     const history: Message[] = [];
     for (const t of turns) {
-      history.push(t.request);
+      history.push(renderTurnRequest(t.request));
       for (const m of t.messages) {
         // Stored content carries only assistant-allowed parts (text/thinking/
         // tool-use). The cast pacifies TS without losing safety: the writer
@@ -199,6 +204,31 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
       // Tool results would need to be threaded back here in M1.
     }
     return history;
+  }
+
+  /**
+   * Strip internal compaction metadata before sending the message to the
+   * model. Storage format is:
+   *
+   *   line 0: COMPACTION_MARKER
+   *   line 1: JSON header listing replaced turn ids
+   *   line 2+: human-readable summary
+   *
+   * The model sees only line 2+.
+   */
+  function renderTurnRequest(request: Message): Message {
+    if (
+      request.role === 'user' &&
+      typeof request.content === 'string' &&
+      request.content.startsWith(COMPACTION_MARKER)
+    ) {
+      const lines = request.content.split('\n');
+      // Skip marker (0) and JSON header (1). Trim leading blank lines from the
+      // body so the model never sees orphan whitespace.
+      const body = lines.slice(2).join('\n').trimStart();
+      return { role: 'user', content: body };
+    }
+    return request;
   }
 
   /**

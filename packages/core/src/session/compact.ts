@@ -139,14 +139,21 @@ export async function compactSession(
     };
   }
 
-  // Persist the compaction turn. Its request.content carries the marker;
-  // its messages array carries the summary as an assistant text part.
+  // Persist the compaction turn. Its request.content carries:
+  //   line 1: the marker
+  //   line 2: a JSON header listing replaced turn ids
+  //   line 3+: the human-readable summary that's sent to the model
+  // The header lets listTurnsSinceCompaction reconstruct exactly which
+  // older turns to skip, even though they were created before the
+  // compaction turn chronologically.
+  const replacedIds = olderTurns.map((t) => t.id);
+  const header = JSON.stringify({ replaced: replacedIds });
   const turn = store.createTurn({
     sessionId: opts.sessionId,
     parent: olderTurns[olderTurns.length - 1]?.id ?? null,
     request: {
       role: 'user',
-      content: `${COMPACTION_MARKER}\nSummary of ${olderTurns.length} earlier turns:\n${summary}`,
+      content: `${COMPACTION_MARKER}\n${header}\nSummary of ${olderTurns.length} earlier turns:\n${summary}`,
     },
     model: '<compaction>',
     providerId: '<compaction>',
@@ -178,30 +185,84 @@ export async function compactSession(
 }
 
 /**
- * Return the active history slice — turns from the most recent compaction
- * (inclusive) onwards. Used by SDK history rebuild after compaction so the
- * model never sees the rolled-up turns.
+ * Return the active history slice for a session. After a compaction:
+ *
+ *   - The compaction turn itself (it carries the summary the model needs).
+ *   - Every other turn whose id is NOT in the replaced-ids header of the
+ *     compaction turn. These are the recent turns we explicitly kept
+ *     verbatim (turns chronologically *before* the compaction turn) plus
+ *     anything created *after* compaction (subsequent turns).
+ *
+ * Without compaction, returns every turn.
  */
 export function listTurnsSinceCompaction(
   store: SessionStore,
   sessionId: SessionId,
 ): readonly Turn[] {
   const turns = store.listTurns(sessionId);
-  // Walk from the end; the latest compaction turn anchors the slice.
-  let cut = -1;
+
+  // Walk from the end; the latest compaction turn is the one we honor.
+  let compactionIdx = -1;
   for (let i = turns.length - 1; i >= 0; i--) {
-    const req = turns[i]?.request;
-    if (
-      req &&
-      typeof req === 'object' &&
-      'content' in req &&
-      typeof req.content === 'string' &&
-      req.content.startsWith(COMPACTION_MARKER)
-    ) {
-      cut = i;
+    if (isCompactionTurn(turns[i])) {
+      compactionIdx = i;
       break;
     }
   }
-  if (cut === -1) return turns;
-  return turns.slice(cut);
+  if (compactionIdx === -1) return turns;
+
+  const compactionTurn = turns[compactionIdx];
+  if (!compactionTurn) return turns;
+  const replaced = parseCompactionHeader(compactionTurn);
+  if (replaced.size === 0) {
+    // Older format / unparseable header — fall back to chronological cut.
+    return turns.slice(compactionIdx);
+  }
+
+  // Reorder for the model's benefit:
+  //   1. The compaction turn (carries the summary representing the past)
+  //   2. Recent turns we kept verbatim (chronologically before the compaction
+  //      turn but not in `replaced`)
+  //   3. Anything created after the compaction turn (subsequent runs)
+  //
+  // This ordering — summary → recent → new — gives the model the past as
+  // context, then the most relevant verbatim history, then the live thread.
+  const before = turns.slice(0, compactionIdx).filter((t) => !replaced.has(t.id));
+  const after = turns.slice(compactionIdx + 1);
+  return [compactionTurn, ...before, ...after];
+}
+
+function isCompactionTurn(t: Turn | undefined): boolean {
+  if (!t) return false;
+  const req = t.request;
+  return (
+    typeof req === 'object' &&
+    'content' in req &&
+    typeof req.content === 'string' &&
+    req.content.startsWith(COMPACTION_MARKER)
+  );
+}
+
+function parseCompactionHeader(t: Turn): Set<string> {
+  const req = t.request;
+  if (
+    typeof req !== 'object' ||
+    !('content' in req) ||
+    typeof req.content !== 'string'
+  ) {
+    return new Set();
+  }
+  const lines = req.content.split('\n');
+  // Line 0 is the marker; line 1 is the JSON header (in v1 format).
+  const header = lines[1];
+  if (!header) return new Set();
+  try {
+    const parsed = JSON.parse(header) as { replaced?: readonly string[] };
+    if (parsed && Array.isArray(parsed.replaced)) {
+      return new Set(parsed.replaced);
+    }
+  } catch {
+    // Older format pre-header — return empty so the caller falls back.
+  }
+  return new Set();
 }
