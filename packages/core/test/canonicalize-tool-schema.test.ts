@@ -58,7 +58,7 @@ test('CTS5 — recursively canonicalizes nested object schemas (properties value
     required: ['nested'],
   };
   const out = canonicalizeToolSchema(input);
-  const nested = (out.properties as Record<string, Record<string, unknown>>).nested;
+  const nested = (out.properties as Record<string, Record<string, unknown>>).nested!;
   const nestedKeys = Object.keys(nested);
   expect(nestedKeys.indexOf('required')).toBeLessThan(nestedKeys.indexOf('properties'));
 });

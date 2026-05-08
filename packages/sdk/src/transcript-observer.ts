@@ -108,6 +108,10 @@ export function createTranscriptObserver(
     notify();
   };
 
+  // tool-call-start arrives separately from tool-call-end; bridge the name
+  // across so the tool part can be assembled at end time.
+  const pendingToolNames = new Map<string, string>();
+
   const onStreamEvent = (e: {
     readonly turnId: TurnId;
     readonly event: import('@polaris/core').NormalizedEvent;
@@ -126,15 +130,158 @@ export function createTranscriptObserver(
         });
         break;
       }
+      case 'thinking-delta': {
+        const text = e.event.text;
+        updateTurn(e.turnId, (t) => {
+          const last = t.parts[t.parts.length - 1];
+          if (last?.type === 'thinking') {
+            const parts = t.parts.slice(0, -1);
+            return { ...t, parts: [...parts, { type: 'thinking', text: last.text + text }] };
+          }
+          return { ...t, parts: [...t.parts, { type: 'thinking', text }] };
+        });
+        break;
+      }
+      case 'tool-call-start': {
+        pendingToolNames.set(e.event.id as unknown as string, e.event.name);
+        return; // no snapshot change yet — wait for end
+      }
+      case 'tool-call-end': {
+        // Narrowed values must be lifted out of the switch — the updateTurn
+        // closure runs later and TS can't carry the narrowing through it.
+        const id = e.event.id;
+        const input = e.event.input;
+        const name = pendingToolNames.get(id as unknown as string) ?? 'unknown';
+        pendingToolNames.delete(id as unknown as string);
+        updateTurn(e.turnId, (t) => ({
+          ...t,
+          parts: [
+            ...t.parts,
+            {
+              type: 'tool',
+              toolCallId: id,
+              name,
+              input,
+              isError: false,
+              status: 'pending',
+            },
+          ],
+        }));
+        break;
+      }
       default:
         return;
     }
     if (snapshot !== before) notify();
   };
 
+  const updateToolPart = (
+    turnId: TurnId,
+    callId: ToolCallId,
+    fn: (p: Extract<TurnPartView, { type: 'tool' }>) => Extract<TurnPartView, { type: 'tool' }>,
+  ): void => {
+    updateTurn(turnId, (t) => {
+      const idx = t.parts.findIndex((p) => p.type === 'tool' && p.toolCallId === callId);
+      if (idx < 0) return t;
+      const target = t.parts[idx];
+      if (target?.type !== 'tool') return t;
+      const next = fn(target);
+      if (next === target) return t;
+      const parts = [...t.parts];
+      parts[idx] = next;
+      return { ...t, parts };
+    });
+  };
+
+  const onToolBefore = (e: { readonly turnId: TurnId; readonly toolCallId: ToolCallId }) => {
+    const before = snapshot;
+    updateToolPart(e.turnId, e.toolCallId, (p) => ({ ...p, status: 'running' }));
+    updateTurn(e.turnId, (t) => ({ ...t, status: 'tool-running' }));
+    snapshot = { ...snapshot, status: 'tool-running' };
+    if (snapshot !== before) notify();
+  };
+
+  const onToolAfter = (e: {
+    readonly turnId: TurnId;
+    readonly toolCallId: ToolCallId;
+    readonly output: unknown;
+  }) => {
+    const before = snapshot;
+    updateToolPart(e.turnId, e.toolCallId, (p) => ({
+      ...p,
+      status: 'done',
+      output: e.output,
+    }));
+    if (snapshot !== before) notify();
+  };
+
   const subs: Array<{ readonly [Symbol.dispose]: () => void }> = [];
   subs.push(bus.on('turn.start', onTurnStart));
   subs.push(bus.on('stream.event', onStreamEvent));
+  subs.push(bus.on('tool.before', onToolBefore));
+  subs.push(bus.on('tool.after', onToolAfter));
+  subs.push(
+    bus.on('error', (err) => {
+      snapshot = {
+        ...snapshot,
+        errors: [
+          ...snapshot.errors,
+          { message: err.message, at: Date.now() },
+        ],
+      };
+      notify();
+    }),
+  );
+  subs.push(
+    bus.on('permission.ask', (e) => {
+      snapshot = {
+        ...snapshot,
+        pendingPermission: {
+          tool: e.tool,
+          capabilities: e.capabilities,
+          inputPreview: e.inputPreview,
+        },
+        status: 'awaiting-permission',
+      };
+      notify();
+    }),
+  );
+  subs.push(
+    bus.on('permission.decided', () => {
+      // After a decision the prior status is unknown without re-derivation.
+      // Most realistic: tool was about to run, so the next event (tool.before
+      // or stream.event) will set status correctly. Default back to streaming
+      // if a turn is open, else idle.
+      const status: TranscriptStatus = snapshot.currentTurnId ? 'streaming' : 'idle';
+      snapshot = { ...snapshot, pendingPermission: null, status };
+      notify();
+    }),
+  );
+  subs.push(
+    bus.on('turn.end', (e) => {
+      const before = snapshot;
+      updateTurn(e.turnId, (t) => ({ ...t, status: 'done', usage: e.usage }));
+      snapshot = { ...snapshot, currentTurnId: null, status: 'idle' };
+      if (snapshot !== before) notify();
+    }),
+  );
+  subs.push(
+    bus.on('usage.tick', (e) => {
+      snapshot = { ...snapshot, usage: e.usage, costMicroUsd: e.costMicroUsd };
+      notify();
+    }),
+  );
+  subs.push(
+    bus.on('tool.error', (e) => {
+      const before = snapshot;
+      updateToolPart(e.turnId, e.toolCallId, (p) => ({
+        ...p,
+        status: 'error',
+        isError: true,
+      }));
+      if (snapshot !== before) notify();
+    }),
+  );
 
   return {
     subscribe(listener) {
