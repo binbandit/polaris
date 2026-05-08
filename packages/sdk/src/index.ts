@@ -27,6 +27,8 @@ export type {
   ProviderOptions,
   Skill,
   SkillRegistry,
+  Session,
+  SessionState,
   StopReason,
   StreamRequest,
   SystemPrompt,
@@ -34,6 +36,10 @@ export type {
   ToolContext,
   ToolDef,
   ToolEvent,
+  Turn,
+  TurnMessage,
+  TurnState,
+  TurnToolCall,
   Usage,
 } from '@polaris/core';
 export {
