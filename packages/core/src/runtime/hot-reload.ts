@@ -178,3 +178,55 @@ function collectEnvCaps(caps: readonly string[]): Set<string> {
   }
   return out;
 }
+
+/**
+ * Watch a plugin file for changes and call `handle.reload()` whenever it
+ * changes. Debounces rapid edits to one reload per `debounceMs` (default
+ * 200ms) — saving from an editor that does an atomic rename otherwise
+ * triggers two reloads in a row.
+ */
+export interface PluginWatcher extends AsyncDisposable {
+  readonly stop: () => void;
+}
+
+export interface WatchPluginOptions {
+  readonly debounceMs?: number;
+  readonly onReload?: (result: ReloadResult) => void;
+}
+
+export function watchPluginFile(
+  handle: PluginHandle,
+  opts: WatchPluginOptions = {},
+): PluginWatcher {
+  const { watch } = require('node:fs') as typeof import('node:fs');
+  const debounceMs = opts.debounceMs ?? 200;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let reloading = false;
+
+  const watcher = watch(handle.path, () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(async () => {
+      timer = null;
+      if (reloading) return;
+      reloading = true;
+      try {
+        const result = await handle.reload();
+        opts.onReload?.(result);
+      } finally {
+        reloading = false;
+      }
+    }, debounceMs);
+  });
+
+  const stop = () => {
+    if (timer) clearTimeout(timer);
+    watcher.close();
+  };
+
+  return {
+    stop,
+    async [Symbol.asyncDispose]() {
+      stop();
+    },
+  };
+}

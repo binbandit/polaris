@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { createEngine } from '@/engine.ts';
-import { loadPluginFromFile } from '@/runtime/hot-reload.ts';
+import { loadPluginFromFile, watchPluginFile } from '@/runtime/hot-reload.ts';
 
 function withTmp<T>(fn: (dir: string) => T | Promise<T>): Promise<T> {
   const dir = mkdtempSync(`${tmpdir()}/polaris-hot-reload-`);
@@ -111,6 +111,36 @@ test('HR5b — plugin with no default export: reload error, old stays', async ()
     const result = await handle.reload();
     expect(result.status).toBe('error');
     expect(engine.tools.get('demo.greet')).toBeDefined();
+  });
+});
+
+test('HR6 — watchPluginFile triggers reload on file change (debounced)', async () => {
+  await withTmp(async (dir) => {
+    const path = resolve(dir, 'demo.ts');
+    writeFileSync(path, PLUGIN_V1);
+    await using engine = createEngine({ storagePath: ':memory:' });
+    const handle = await loadPluginFromFile(engine, path, '0.0.0');
+
+    const reloads: Array<{ status: string }> = [];
+    const watcher = watchPluginFile(handle, {
+      debounceMs: 50,
+      onReload: (r) => reloads.push({ status: r.status }),
+    });
+    try {
+      // Multiple rapid writes — debounce should collapse to ~1 reload.
+      writeFileSync(path, PLUGIN_V2);
+      writeFileSync(path, PLUGIN_V2);
+      writeFileSync(path, PLUGIN_V2);
+
+      // Wait long enough for the debounce + reload to complete.
+      await Bun.sleep(400);
+
+      expect(reloads.length).toBe(1);
+      expect(reloads[0]?.status).toBe('ok');
+      expect(engine.tools.get('demo.greet')?.description).toBe('greet (v2)');
+    } finally {
+      watcher.stop();
+    }
   });
 });
 
