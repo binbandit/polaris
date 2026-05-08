@@ -11,6 +11,30 @@ async function collect<T>(it: AsyncIterable<T>): Promise<T[]> {
   return out;
 }
 
+test('C8 — usage parses cached tokens out of input total', async () => {
+  const out = await collect(
+    translateEvents(
+      events({
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+        usage: {
+          prompt_tokens: 100,
+          completion_tokens: 40,
+          total_tokens: 140,
+          prompt_tokens_details: { cached_tokens: 30 },
+        },
+      }),
+      'm',
+    ),
+  );
+  const usage = out.find((e) => e.type === 'usage');
+  if (usage?.type === 'usage') {
+    expect(usage.usage.inputTokens).toBe(70); // 100 prompt - 30 cached
+    expect(usage.usage.cacheReadInputTokens).toBe(30);
+    expect(usage.usage.outputTokens).toBe(40);
+    expect(usage.usage.totalTokens).toBe(140);
+  }
+});
+
 test('C7 — tool-call lifecycle: id+name on first chunk → arg deltas → end on finish', async () => {
   const out = await collect(
     translateEvents(
