@@ -1,21 +1,30 @@
 /**
  * @polaris/provider-openai-compat — adapter for OpenAI-wire-compatible
- * endpoints (M1).
+ * endpoints. One translator (Polaris ↔ Chat Completions) backs every
+ * preset:
  *
- * Targets:
- *   OpenRouter      https://openrouter.ai/api/v1
- *   Groq            https://api.groq.com/openai/v1
- *   Ollama          http://localhost:11434/v1
- *   LM Studio       http://localhost:1234/v1
- *   vLLM            http://localhost:8000/v1
- *   llama.cpp       (partial tool support — model-dependent)
+ *   - Ollama        http://localhost:11434/v1
+ *   - OpenRouter    https://openrouter.ai/api/v1
+ *   - Groq          https://api.groq.com/openai/v1
+ *   - LM Studio     http://localhost:1234/v1
+ *   - vLLM          http://localhost:8000/v1
+ *   - llama.cpp     (depends on build; tool support partial)
  *
- * Uses the `openai` package with a `baseURL` override. Capability detection
- * is performed at first contact — partial-tool-streaming and parallel-tool-
- * calls support varies by backend.
- *
- * For tool-call-shy local models, Continue.dev's "system message tools"
- * synthesised tool calling pattern is on the M2 list to keep tool UX
- * consistent across weaker backends.
+ * Bring-your-own backend: createOpenAiCompatProvider({ id, baseURL, models }).
  */
-export {};
+export {
+  createOpenAiCompatProvider,
+  translateEvents,
+  DEFAULT_OPENAI_COMPAT_CAPABILITIES,
+} from './provider.ts';
+export type { OpenAiCompatConfig, ChatStreamChunk } from './provider.ts';
+export { translateRequest, translateStopReason } from './translate.ts';
+export type { ChatRequest, ChatMessage, ChatToolCall, ChatTool } from './translate.ts';
+export {
+  createOllamaProvider,
+  createOpenRouterProvider,
+  createGroqProvider,
+  createLmStudioProvider,
+  createVllmProvider,
+} from './presets.ts';
+export type { PresetOptions } from './presets.ts';

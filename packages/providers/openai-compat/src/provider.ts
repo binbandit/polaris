@@ -1,6 +1,14 @@
-import type { NormalizedEvent, Usage } from '@polaris/core';
-import { MessageId, ToolCallId } from '@polaris/core';
-import { translateStopReason } from './translate.ts';
+import OpenAI from 'openai';
+import type {
+  ModelInfo,
+  NormalizedEvent,
+  Provider,
+  ProviderCapabilities,
+  StreamRequest,
+  Usage,
+} from '@polaris/core';
+import { MessageId, ProviderError, ToolCallId } from '@polaris/core';
+import { translateRequest, translateStopReason } from './translate.ts';
 
 /**
  * Chat Completions stream chunk shape — what every OpenAI-compatible
@@ -120,6 +128,102 @@ export async function* translateEvents(
       };
     }
   }
+}
+
+/**
+ * Generic OpenAI-compatible provider — works with any backend that speaks
+ * Chat Completions over an OpenAI-compatible HTTP API. The presets in
+ * presets.ts are thin wrappers around this with sensible defaults.
+ */
+export interface OpenAiCompatConfig {
+  /** Provider id surfaced in events. */
+  readonly id: string;
+  /** Base URL of the OpenAI-compatible endpoint. Required. */
+  readonly baseURL: string;
+  /** API key. Some local backends (Ollama, LM Studio) ignore it. */
+  readonly apiKey?: string;
+  /** Model catalog. Caller-provided since these vary wildly per backend. */
+  readonly models: readonly ModelInfo[];
+  /** Capability declaration. Override per backend; defaults to a minimal set. */
+  readonly capabilities?: ProviderCapabilities;
+  /** Extra HTTP headers (e.g. OpenRouter's HTTP-Referer). */
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+export const DEFAULT_OPENAI_COMPAT_CAPABILITIES: ProviderCapabilities = {
+  toolUse: true,
+  parallelTools: true,
+  partialToolStreaming: true,
+  reasoning: { kind: 'none' },
+  caching: 'none',
+  computerUse: false,
+  visionInput: false,
+  audioInput: false,
+  schemaDialect: 'json-schema-2020-12',
+};
+
+export function createOpenAiCompatProvider(config: OpenAiCompatConfig): Provider {
+  if (!config.baseURL) {
+    throw new ProviderError(
+      'OPENAI_COMPAT_NO_BASEURL',
+      `Provider '${config.id}' requires a baseURL.`,
+      { provider: config.id },
+    );
+  }
+  // Most local backends accept any non-empty string; pass a placeholder
+  // when the caller didn't set one so the SDK's auth header wiring is happy.
+  const client = new OpenAI({
+    apiKey: config.apiKey ?? 'no-key',
+    baseURL: config.baseURL,
+    ...(config.headers ? { defaultHeaders: config.headers } : {}),
+  });
+
+  return {
+    id: config.id,
+    capabilities: config.capabilities ?? DEFAULT_OPENAI_COMPAT_CAPABILITIES,
+    async models() {
+      return config.models;
+    },
+    async *stream(req: StreamRequest, signal?: AbortSignal): AsyncIterable<NormalizedEvent> {
+      const t = translateRequest({
+        system: req.system,
+        messages: req.messages,
+        tools: req.tools,
+      });
+
+      const params: Record<string, unknown> = {
+        model: req.model,
+        messages: t.messages,
+        stream: true,
+        stream_options: { include_usage: true },
+      };
+      if (t.tools && t.tools.length > 0) params.tools = t.tools;
+      if (req.maxOutputTokens) params.max_tokens = req.maxOutputTokens;
+      if (req.temperature !== undefined) params.temperature = req.temperature;
+      if (req.topP !== undefined) params.top_p = req.topP;
+      if (req.stopSequences) params.stop = req.stopSequences;
+
+      try {
+        // biome-ignore lint/suspicious/noExplicitAny: SDK boundary
+        const stream = await (client.chat.completions as any).create(params, { signal });
+        yield* translateEvents(stream as AsyncIterable<ChatStreamChunk>, req.model);
+      } catch (e) {
+        if (signal?.aborted) {
+          yield {
+            type: 'error',
+            error: { code: 'CANCELLED', message: 'cancelled', retryable: false },
+          };
+          return;
+        }
+        const err = e as Error;
+        yield {
+          type: 'error',
+          error: { code: 'STREAM_FAILED', message: err.message, retryable: true },
+        };
+        throw new ProviderError('STREAM_FAILED', err.message, { provider: config.id, cause: e });
+      }
+    },
+  };
 }
 
 function applyUsage(u: NonNullable<ChatStreamChunk['usage']>): Usage {
