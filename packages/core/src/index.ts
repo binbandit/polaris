@@ -4,6 +4,7 @@
  */
 
 export * from './agent/index.ts';
+export * from './config/index.ts';
 export * from './engine.ts';
 export * from './errors.ts';
 export * from './events/index.ts';
