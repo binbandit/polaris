@@ -47,15 +47,18 @@ export {
   compactSession,
   composeSystemPrompt,
   configToEngineOptions,
+  createEngine,
   createSkillRegistry,
   listTurnsSinceCompaction,
   loadConfigFile,
+  loadPluginFromFile,
   loadProjectConfig,
   loadSkillsDir,
   mergeConfigs,
   parseConfig,
   parseSkillFile,
   selectActiveSkills,
+  watchPluginFile,
 } from '@polaris/core';
 export type {
   CompactDeps,
@@ -63,10 +66,16 @@ export type {
   CompactSessionOptions,
   ConfigDefaults,
   ConfigDiagnostic,
+  Engine,
+  EngineOptions,
   HookConfigEntry,
   HookEventName,
   ParsedConfig,
+  PluginHandle,
+  PluginWatcher,
   PolarisConfig,
+  ReloadResult,
+  WatchPluginOptions,
 } from '@polaris/core';
 // SessionId/TurnId/etc. are dual-typed (a branded type AND a runtime factory).
 // Re-export without `type` so both forms come through.
