@@ -1,4 +1,5 @@
 import fsPlugin from '@polaris/plugin-fs';
+import { createMcpPlugin } from '@polaris/mcp';
 import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '@polaris/provider-anthropic';
 import type { SessionId as SessionIdT } from '@polaris/sdk';
 import { createAgent, SessionId } from '@polaris/sdk';
@@ -59,10 +60,22 @@ export const runCommand = defineCommand({
 
     await using agent = await createAgent({
       provider,
-      plugins: [fsPlugin],
+      plugins: [fsPlugin, createMcpPlugin()],
       cwd,
       defaultModel: args.model ?? DEFAULT_ANTHROPIC_MODEL,
     });
+
+    if (live) {
+      using ms = agent.bus.on('mcp.stderr', (e) => {
+        process.stdout.write(pc.dim(`[mcp:${e.server}/${e.stream}] ${e.bytes}\n`));
+      });
+      using md = agent.bus.on('mcp.diagnostic', (d) => {
+        const tag = d.severity === 'error' ? pc.red('[mcp]') : pc.yellow('[mcp]');
+        process.stdout.write(`${tag} ${d.server}: ${d.message}\n`);
+      });
+      void ms;
+      void md;
+    }
 
     const sessionId: SessionIdT | undefined = args.session
       ? SessionId(String(args.session))

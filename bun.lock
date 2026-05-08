@@ -18,6 +18,7 @@
       },
       "dependencies": {
         "@polaris/core": "workspace:*",
+        "@polaris/mcp": "workspace:*",
         "@polaris/plugin-api": "workspace:*",
         "@polaris/plugin-fs": "workspace:*",
         "@polaris/provider-anthropic": "workspace:*",

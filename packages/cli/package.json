@@ -20,6 +20,7 @@
     "@polaris/plugin-api": "workspace:*",
     "@polaris/plugin-fs": "workspace:*",
     "@polaris/provider-anthropic": "workspace:*",
+    "@polaris/mcp": "workspace:*",
     "citty": "^0.1.6",
     "consola": "^3.4.0",
     "picocolors": "^1.1.0"
