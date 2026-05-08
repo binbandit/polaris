@@ -136,3 +136,26 @@ test('C2 — assistant tool-use becomes a tool_calls field on the assistant mess
   expect(m.tool_calls?.[0]?.function.name).toBe('search');
   expect(JSON.parse(m.tool_calls?.[0]?.function.arguments ?? '{}')).toEqual({ q: 'test' });
 });
+
+test('translateRequest — tool parameters canonicalize required before properties (wire order)', () => {
+  const r = translateRequest({
+    messages: [{ role: 'user', content: 'go' }],
+    tools: [
+      {
+        name: 'lookup',
+        description: 'lookup',
+        inputSchema: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+        async execute() {
+          return null;
+        },
+      },
+    ],
+  });
+  const wire = JSON.stringify(r.tools?.[0]?.function.parameters);
+  expect(wire.indexOf('"required"')).toBeLessThan(wire.indexOf('"properties"'));
+});

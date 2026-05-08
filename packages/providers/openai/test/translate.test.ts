@@ -127,3 +127,26 @@ test('translateStopReason — known cases', () => {
   expect(translateStopReason('failed')).toBe('error');
   expect(translateStopReason(null)).toBe('end-turn');
 });
+
+test('translateRequest — tool parameters canonicalize required before properties (wire order)', () => {
+  const r = translateRequest({
+    messages: [{ role: 'user', content: 'go' }],
+    tools: [
+      {
+        name: 'lookup',
+        description: 'lookup',
+        inputSchema: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+          additionalProperties: false,
+        },
+        async execute() {
+          return null;
+        },
+      },
+    ],
+  });
+  const wire = JSON.stringify(r.tools?.[0]?.parameters);
+  expect(wire.indexOf('"required"')).toBeLessThan(wire.indexOf('"properties"'));
+});

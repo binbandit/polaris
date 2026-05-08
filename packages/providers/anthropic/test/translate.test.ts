@@ -96,6 +96,31 @@ test('translateRequest — tools list is forwarded with input_schema', () => {
   });
 });
 
+test('translateRequest — tool input_schema canonicalizes required before properties (wire order)', () => {
+  const r = translateRequest({
+    messages: [{ role: 'user', content: 'go' }],
+    tools: [
+      {
+        name: 'search',
+        description: 'search',
+        capabilities: [],
+        inputSchema: {
+          type: 'object',
+          properties: { q: { type: 'string' } },
+          required: ['q'],
+          additionalProperties: false,
+        },
+        async execute() {
+          return null;
+        },
+      },
+    ],
+  });
+  // The wire output order matters: provider receives JSON in this exact order.
+  const wire = JSON.stringify(r.tools?.[0]?.input_schema);
+  expect(wire.indexOf('"required"')).toBeLessThan(wire.indexOf('"properties"'));
+});
+
 test('translateStopReason — known cases', () => {
   expect(translateStopReason('end_turn')).toBe('end-turn');
   expect(translateStopReason('tool_use')).toBe('tool-use');

@@ -1,4 +1,5 @@
 import type { ContentPart, Message, SystemPrompt, ToolDef } from '@polaris/core';
+import { canonicalizeToolSchema } from '@polaris/core';
 
 /**
  * Translate Polaris messages → Chat Completions request params.
@@ -86,7 +87,7 @@ export function translateRequest(opts: {
       function: {
         name: safeName,
         description: t.description,
-        parameters: t.inputSchema,
+        parameters: canonicalizeToolSchema(t.inputSchema),
       },
     };
   });

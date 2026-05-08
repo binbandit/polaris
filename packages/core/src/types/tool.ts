@@ -8,6 +8,51 @@ import type { ToolCallId } from './ids.ts';
 export type JSONSchema = Record<string, unknown>;
 
 /**
+ * Reorder a tool input schema's top-level keys so that `required` precedes
+ * `properties` in the JSON wire output. Recurses into nested object schemas
+ * (the values of `properties` and `items.properties`) for the same reason.
+ *
+ * Plugin authors aren't required to author their schemas in this order — we
+ * canonicalize defensively at provider serialization time. This affects the
+ * model's tool-calling reliability: when `required` precedes `properties`,
+ * the model conditions on the required-fields list while shaping arguments,
+ * cutting both missed-required errors and hallucinated-optional ones.
+ *
+ * Key order: `type` → `required` → `properties` → `additionalProperties` →
+ * everything else, in the original order. JS object key insertion order is
+ * preserved through `JSON.stringify` per spec, so authoring order = wire order.
+ */
+export function canonicalizeToolSchema(
+  schema: Record<string, unknown>,
+): Record<string, unknown> {
+  if (schema === null || typeof schema !== 'object' || Array.isArray(schema)) {
+    return schema;
+  }
+  const out: Record<string, unknown> = {};
+  const ordered = ['type', 'required', 'properties', 'additionalProperties'] as const;
+  for (const k of ordered) {
+    if (k in schema) out[k] = schema[k];
+  }
+  for (const k of Object.keys(schema)) {
+    if (!(k in out)) out[k] = schema[k];
+  }
+  // Recurse into properties — each property value may itself be an object
+  // schema with its own required/properties.
+  if (out.properties && typeof out.properties === 'object' && !Array.isArray(out.properties)) {
+    const props = out.properties as Record<string, unknown>;
+    const next: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(props)) {
+      next[k] =
+        v && typeof v === 'object' && !Array.isArray(v)
+          ? canonicalizeToolSchema(v as Record<string, unknown>)
+          : v;
+    }
+    out.properties = next;
+  }
+  return out;
+}
+
+/**
  * Capability strings declare what a tool/plugin needs. The runtime gates
  * tool execution against the active permission policy.
  *

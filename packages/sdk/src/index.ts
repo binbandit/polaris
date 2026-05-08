@@ -103,5 +103,6 @@ export type { ActivationTriggers, PluginDefinition, PluginManifest } from '@pola
 export { definePlugin, defineTool } from '@polaris/plugin-api';
 export * from './agent.ts';
 export * from './cost-tracker.ts';
+export * from './transcript-observer.ts';
 export { createEventBus } from '@polaris/core';
 export type { ModelPricing } from '@polaris/core';

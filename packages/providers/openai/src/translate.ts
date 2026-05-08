@@ -1,4 +1,5 @@
 import type { Message, ContentPart, SystemPrompt, ToolDef } from '@polaris/core';
+import { canonicalizeToolSchema } from '@polaris/core';
 
 /**
  * Translate Polaris messages to the Responses API `input` shape.
@@ -99,7 +100,7 @@ export function translateRequest(opts: {
       type: 'function' as const,
       name: safeName,
       description: t.description,
-      parameters: t.inputSchema,
+      parameters: canonicalizeToolSchema(t.inputSchema),
     };
   });
   return {

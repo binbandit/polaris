@@ -1,4 +1,5 @@
 import type { ContentPart, Message, SystemPrompt, ToolDef } from '@polaris/core';
+import { canonicalizeToolSchema } from '@polaris/core';
 
 /**
  * Translate Polaris canonical Messages to Anthropic Messages API shape.
@@ -63,7 +64,7 @@ export function translateRequest(opts: {
   const tools: AnthropicTool[] | undefined = opts.tools?.map((t) => ({
     name: t.name,
     description: t.description,
-    input_schema: t.inputSchema,
+    input_schema: canonicalizeToolSchema(t.inputSchema),
   }));
 
   return { system, messages, tools };
