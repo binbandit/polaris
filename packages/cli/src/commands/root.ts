@@ -1,6 +1,7 @@
 import { defineCommand } from 'citty';
 import { compactCommand } from './compact.ts';
 import { devCommand } from './dev.ts';
+import { replCommand } from './repl.ts';
 import { runCommand } from './run.ts';
 import { serveCommand } from './serve.ts';
 import { sessionsCommand } from './sessions.ts';
@@ -38,6 +39,7 @@ export const polarisCommand = defineCommand({
   },
   subCommands: {
     run: runCommand,
+    repl: replCommand,
     serve: serveCommand,
     sessions: sessionsCommand,
     skills: skillsCommand,
@@ -50,6 +52,7 @@ export const polarisCommand = defineCommand({
     const positionals = (ctx.rawArgs ?? []).filter((a) => !a.startsWith('-'));
     const knownSubcommands = new Set([
       'run',
+      'repl',
       'serve',
       'sessions',
       'skills',
@@ -71,11 +74,21 @@ export const polarisCommand = defineCommand({
       } as never);
       return;
     }
+
+    // No prompt + TTY → launch the calm REPL (M3 default).
+    // No prompt + non-TTY (CI, pipes, scripts) → print help.
+    const isTty = Boolean(process.stdin.isTTY) && Boolean(process.stdout.isTTY);
+    if (isTty) {
+      await replCommand.run!({ ...ctx, args: { ...ctx.args } } as never);
+      return;
+    }
+
     console.log('Polaris', VERSION);
     console.log('');
-    console.log('TUI mode is on the M3 milestone. For now:');
+    console.log('  polaris                            # interactive REPL (TTY)');
     console.log('  polaris -p "your prompt"           # headless, prints answer');
     console.log('  polaris run "your prompt"          # same as above');
+    console.log('  polaris repl                       # interactive REPL explicitly');
     console.log('  polaris sessions list              # list past sessions');
     console.log('  polaris skills list                # list loaded skills');
     console.log('  polaris serve                      # HTTP+SSE daemon for IDE/web/etc');
