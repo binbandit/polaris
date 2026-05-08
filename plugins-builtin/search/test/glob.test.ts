@@ -83,3 +83,42 @@ test('search.glob ignores node_modules by default', async () => {
     h.cleanup();
   }
 });
+
+test('search.glob rejects absolute patterns', async () => {
+  const h = await makeHarness(searchPlugin);
+  try {
+    const r = await h.invoke('search.glob', { pattern: '/etc/**/*' });
+    expect(r.status).toBe('error');
+    if (r.status === 'error') {
+      expect(r.error.message).toMatch(/absolute|sandbox|escape/i);
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('search.glob rejects patterns escaping the project root', async () => {
+  const h = await makeHarness(searchPlugin);
+  try {
+    const r = await h.invoke('search.glob', { pattern: '../**' });
+    expect(r.status).toBe('error');
+    if (r.status === 'error') {
+      expect(r.error.message).toMatch(/escape|sandbox|absolute|outside/i);
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
+test('search.grep rejects glob filter that escapes the project root', async () => {
+  const h = await makeHarness(searchPlugin);
+  try {
+    const r = await h.invoke('search.grep', { pattern: 'x', glob: '../*' });
+    expect(r.status).toBe('error');
+    if (r.status === 'error') {
+      expect(r.error.message).toMatch(/escape|sandbox|absolute|outside/i);
+    }
+  } finally {
+    h.cleanup();
+  }
+});
