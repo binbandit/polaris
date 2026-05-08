@@ -102,3 +102,6 @@ export {
 export type { ActivationTriggers, PluginDefinition, PluginManifest } from '@polaris/plugin-api';
 export { definePlugin, defineTool } from '@polaris/plugin-api';
 export * from './agent.ts';
+export * from './cost-tracker.ts';
+export { createEventBus } from '@polaris/core';
+export type { ModelPricing } from '@polaris/core';

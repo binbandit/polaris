@@ -14,6 +14,7 @@ import {
 import type { Provider, SessionId as SessionIdT } from '@polaris/sdk';
 import {
   createAgent,
+  createCostTracker,
   HookId,
   loadProjectConfig,
   makeElicitFn,
@@ -132,6 +133,11 @@ export const runCommand = defineCommand({
       description:
         'Max auto-approvals before YOLO halts (defends infinite loops). Default 50.',
     },
+    budget: {
+      type: 'string',
+      description:
+        'Cost budget in USD (e.g. 0.50). Warn at 80%, abort at 100%. Default: unlimited.',
+    },
   },
   async run({ args }) {
     const rawPrompt: unknown = (args as { prompt?: unknown }).prompt;
@@ -239,6 +245,35 @@ export const runCommand = defineCommand({
       ? SessionId(String(args.session))
       : undefined;
 
+    // Look up pricing + context window for the live meter.
+    const modelId = args.model ?? defaultModel;
+    const modelInfo = (await provider.models()).find((m) => m.id === modelId);
+    const budgetUsd = args.budget !== undefined ? Number(args.budget) : undefined;
+    const budgetMicroUsd = budgetUsd !== undefined && budgetUsd > 0 ? Math.round(budgetUsd * 1_000_000) : undefined;
+    const budgetCtrl = new AbortController();
+
+    using meter = createCostTracker(agent.bus, {
+      ...(modelInfo ? { contextWindow: modelInfo.contextWindow } : {}),
+      ...(budgetMicroUsd !== undefined ? { budgetMicroUsd } : {}),
+      onBudgetWarn: (s) => {
+        if (live) {
+          process.stderr.write(
+            pc.yellow(
+              `\n[budget] ${formatCost(s.costMicroUsd)} of ${formatCost(s.budgetMicroUsd)} (${Math.round(s.fraction * 100)}%) — slowing down\n`,
+            ),
+          );
+        }
+      },
+      onBudgetExceeded: (s) => {
+        process.stderr.write(
+          pc.red(
+            `\n[budget] EXCEEDED: ${formatCost(s.costMicroUsd)} of ${formatCost(s.budgetMicroUsd)} cap. Aborting.\n`,
+          ),
+        );
+        budgetCtrl.abort();
+      },
+    });
+
     if (live) {
       // Subscribe to stream events for incremental UI.
       using s1 = agent.bus.on('stream.event', (e) => {
@@ -251,25 +286,34 @@ export const runCommand = defineCommand({
         }
       });
       using s2 = agent.bus.on('tool.after', (e) => {
-        process.stdout.write(pc.dim(`  ${e.tool} ok (${e.durationMs.toFixed(0)}ms)\n`));
+        process.stdout.write(
+          pc.dim(`  ${e.tool} ok (${e.durationMs.toFixed(0)}ms) ${meterLine(meter)}\n`),
+        );
       });
       using s3 = agent.bus.on('tool.error', (e) => {
         process.stdout.write(pc.red(`  ${e.tool} error: ${e.error.message}\n`));
       });
-      using s4 = agent.bus.on('usage.tick', () => {
-        // Reserved for the live cost meter chrome. M3.
-      });
       void s1;
       void s2;
       void s3;
-      void s4;
+
+      // Header at start of turn — names the model + budget so users see
+      // what they're spending on before the response streams.
+      const header = formatHeader({
+        model: modelId,
+        budgetMicroUsd,
+        contextWindow: modelInfo?.contextWindow,
+      });
+      process.stdout.write(`${pc.dim(header)}\n`);
     }
 
+    const userSignal = AbortSignal.timeout(10 * 60 * 1000);
+    const combined = AbortSignal.any([userSignal, budgetCtrl.signal]);
     const result = await agent.run({
       text,
       sessionId,
       model: args.model,
-      signal: AbortSignal.timeout(10 * 60 * 1000),
+      signal: combined,
     });
 
     if (!live) {
@@ -280,11 +324,48 @@ export const runCommand = defineCommand({
     if (live) {
       const usage = formatUsage(result.usage);
       const cost = formatCost(result.costMicroUsd);
+      const ctx =
+        modelInfo
+          ? ` · ${Math.round((result.usage.inputTokens + result.usage.cacheReadInputTokens) / modelInfo.contextWindow * 100)}% ctx`
+          : '';
       console.log(
         pc.dim(
-          `\n— ${usage} · ${cost} · ${result.toolCalls.length} tool calls · session ${result.sessionId.slice(0, 8)} —`,
+          `\n— ${usage} · ${cost}${ctx} · ${result.toolCalls.length} tool calls · session ${result.sessionId.slice(0, 8)} —`,
         ),
       );
     }
   },
 });
+
+function formatHeader(opts: {
+  model: string;
+  budgetMicroUsd: number | undefined;
+  contextWindow: number | undefined;
+}): string {
+  const parts: string[] = [`polaris · ${opts.model}`];
+  if (opts.contextWindow) {
+    parts.push(`${(opts.contextWindow / 1000).toFixed(0)}k ctx`);
+  }
+  if (opts.budgetMicroUsd !== undefined) {
+    parts.push(`budget ${formatCost(opts.budgetMicroUsd)}`);
+  }
+  return parts.join(' · ');
+}
+
+/**
+ * One-line live meter rendered after each tool boundary. Compact so it
+ * doesn't dominate the streaming output.
+ */
+function meterLine(meter: { usage: import('@polaris/sdk').Usage; costMicroUsd: number; contextPct: number }): string {
+  const u = meter.usage;
+  const tokens = `${formatNum(u.inputTokens)} in/${formatNum(u.outputTokens)} out`;
+  const cost = formatCost(meter.costMicroUsd);
+  const ctx = meter.contextPct > 0 ? ` · ${Math.round(meter.contextPct * 100)}% ctx` : '';
+  return pc.dim(`· ${cost} · ${tokens}${ctx}`);
+}
+
+function formatNum(n: number): string {
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
+  return `${(n / 1_000_000).toFixed(2)}M`;
+}
