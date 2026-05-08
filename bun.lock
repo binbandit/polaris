@@ -27,6 +27,7 @@
         "@polaris/provider-openai": "workspace:*",
         "@polaris/provider-openai-compat": "workspace:*",
         "@polaris/sdk": "workspace:*",
+        "@polaris/server": "workspace:*",
         "citty": "^0.1.6",
         "consola": "^3.4.0",
         "picocolors": "^1.1.0",
