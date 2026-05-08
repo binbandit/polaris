@@ -1,4 +1,5 @@
 import fsPlugin from '@polaris/plugin-fs';
+import searchPlugin from '@polaris/plugin-search';
 import shellPlugin from '@polaris/plugin-shell';
 import { createMcpPlugin } from '@polaris/mcp';
 import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '@polaris/provider-anthropic';
@@ -102,7 +103,7 @@ export const runCommand = defineCommand({
 
     await using agent = await createAgent({
       provider,
-      plugins: [fsPlugin, shellPlugin, createMcpPlugin()],
+      plugins: [fsPlugin, searchPlugin, shellPlugin, createMcpPlugin()],
       cwd,
       defaultModel: args.model ?? defaultModel,
       elicit: makeElicitFn(createTtyElicitation()),

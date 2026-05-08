@@ -19,6 +19,7 @@
     "@polaris/sdk": "workspace:*",
     "@polaris/plugin-api": "workspace:*",
     "@polaris/plugin-fs": "workspace:*",
+    "@polaris/plugin-search": "workspace:*",
     "@polaris/plugin-shell": "workspace:*",
     "@polaris/provider-anthropic": "workspace:*",
     "@polaris/provider-openai": "workspace:*",
