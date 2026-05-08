@@ -169,27 +169,74 @@ async function runShellHook(
     return { kind: 'spawn-error', message: (e as Error).message };
   }
 
-  const timer = AbortSignal.timeout(opts.timeoutMs);
-  const onAbort = () => {
+  // Race exit vs timeout. We can't safely await stdout.text() because
+  // bash's grandchildren inherit the write end of the pipe — SIGKILLing
+  // bash leaves the grandchild holding stdout open and the read never
+  // sees EOF. So: collect output incrementally, stop when bash exits or
+  // when we time out, whichever comes first.
+  const stdoutChunks: Uint8Array[] = [];
+  const stderrChunks: Uint8Array[] = [];
+  const stdoutReader = proc.stdout.getReader();
+  const stderrReader = proc.stderr.getReader();
+
+  const drain = async (reader: ReadableStreamDefaultReader<Uint8Array>, sink: Uint8Array[]) => {
     try {
-      proc.kill('SIGTERM');
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sink.push(value);
+      }
+    } catch {
+      // reader cancelled — fine, we're shutting down
+    }
+  };
+  void drain(stdoutReader, stdoutChunks);
+  void drain(stderrReader, stderrChunks);
+
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      proc.kill('SIGKILL');
     } catch {
       // ignore
     }
-  };
-  timer.addEventListener('abort', onAbort, { once: true });
+    // Cancel readers so we don't hang on grandchildren keeping pipes open.
+    void stdoutReader.cancel().catch(() => undefined);
+    void stderrReader.cancel().catch(() => undefined);
+  }, opts.timeoutMs);
 
   try {
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
+    const exitCode = await proc.exited;
+    if (timedOut) return { kind: 'timeout' };
+    // Process exited cleanly — give readers a moment to drain remaining bytes.
+    await Promise.race([
+      Promise.all([
+        // After the process exits, EOF should arrive promptly.
+        // Wait briefly to collect trailing output.
+        new Promise<void>((resolve) => setTimeout(resolve, 5)),
+      ]),
     ]);
-    if (timer.aborted) return { kind: 'timeout' };
+    void stdoutReader.cancel().catch(() => undefined);
+    void stderrReader.cancel().catch(() => undefined);
+    const stdout = new TextDecoder().decode(concat(stdoutChunks));
+    const stderr = new TextDecoder().decode(concat(stderrChunks));
     return { kind: 'ok', stdout, stderr, exitCode };
   } finally {
-    timer.removeEventListener('abort', onAbort);
+    clearTimeout(timer);
   }
+}
+
+function concat(chunks: readonly Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const c of chunks) total += c.byteLength;
+  const out = new Uint8Array(total);
+  let i = 0;
+  for (const c of chunks) {
+    out.set(c, i);
+    i += c.byteLength;
+  }
+  return out;
 }
 
 /**

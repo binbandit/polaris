@@ -38,6 +38,64 @@ test('HC1 — registerConfigHooks registers a HookHandler that fires on dispatch
   expect(r === undefined || (r as { action: string }).action === 'continue').toBe(true);
 });
 
+test('HC3 — `{"action":"deny","message":...}` short-circuits dispatch with deny', async () => {
+  await using engine = createEngine({ storagePath: ':memory:' });
+  registerConfigHooks(engine, [
+    { event: 'tool.before', command: `bun run ${HOOK_DIR}/hook-deny.ts` },
+  ]);
+  const r = await engine.hooks.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc'),
+    tool: dummyTool,
+    input: {},
+    turnId: TurnId('t'),
+  });
+  expect(r?.action).toBe('deny');
+  if (r?.action === 'deny') {
+    expect(r.message).toBe('policy violation');
+  }
+});
+
+test('HC4 — `{"action":"rewrite-input",...}` rewrites the tool input', async () => {
+  await using engine = createEngine({ storagePath: ':memory:' });
+  registerConfigHooks(engine, [
+    { event: 'tool.before', command: `bun run ${HOOK_DIR}/hook-rewrite.ts` },
+  ]);
+  const r = await engine.hooks.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc'),
+    tool: dummyTool,
+    input: { original: true },
+    turnId: TurnId('t'),
+  });
+  expect(r?.action).toBe('rewrite-input');
+  if (r?.action === 'rewrite-input') {
+    expect(r.input).toEqual({ sanitized: true });
+    expect(r.note).toBe('normalized');
+  }
+});
+
+test('HC5 — hook timeout kills the shell and the dispatch survives', async () => {
+  await using engine = createEngine({ storagePath: ':memory:' });
+  registerConfigHooks(engine, [
+    {
+      event: 'tool.before',
+      command: 'sleep 5; echo "{\\"action\\":\\"deny\\",\\"message\\":\\"never reached\\"}"',
+      timeoutMs: 200,
+    },
+  ]);
+  const fires: string[] = [];
+  engine.bus.on('hook.fired', (e) => fires.push(e.action));
+
+  const r = await engine.hooks.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc'),
+    tool: dummyTool,
+    input: {},
+    turnId: TurnId('t'),
+  });
+  // Hook didn't return a terminal action — dispatch falls through.
+  expect(r === undefined || r.action === 'continue').toBe(true);
+  expect(fires).toContain('timeout');
+});
+
 test('HC2 — hook spawns the shell and receives the event payload as JSON on stdin', async () => {
   const tmp = mkdtempSync(`${tmpdir()}/polaris-hook-test-`);
   const recordPath = resolve(tmp, 'received.json');
