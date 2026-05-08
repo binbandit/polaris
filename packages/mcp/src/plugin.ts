@@ -6,10 +6,21 @@ import { parseMcpServers } from './config.ts';
 import { createMcpRegistry } from './registry.ts';
 
 /**
- * The MCP bridge plugin. Reads servers from one of:
- *   - the Polaris config (`.polaris/config.json` → `mcpServers`)
- *   - a Claude-Code-compatible `.mcp.json` at the project root
- *   - the `servers` option passed in by code
+ * The MCP bridge plugin.
+ *
+ * Sources of MCP server configs (merged in priority order — earlier wins):
+ *   1. `.mcp.json` at the project root (Claude-Code-compatible)
+ *   2. The plugin's `servers` option — what the SDK / CLI passes after
+ *      loading the unified Polaris config (`.polaris/config.json`'s
+ *      `mcpServers` section).
+ *
+ * Single-source-of-truth fix: the plugin no longer reads
+ * `.polaris/config.json` directly. The SDK loads it once and forwards the
+ * `mcpServers` slice via this plugin's options. That removes a duplicate
+ * parser and keeps `.polaris/config.json` validation in one place
+ * (@polaris/core/config). `.mcp.json` is still read here because it's a
+ * top-level project file with a Claude-specific shape — a deliberate
+ * affordance for users coming from Claude Code.
  *
  * Each configured server's tools are registered as Polaris ToolDefs under
  * `<serverId>.<toolName>` so the model sees them like any other tool.
@@ -18,12 +29,13 @@ import { createMcpRegistry } from './registry.ts';
  * bus event channel `mcp.stderr` so the user sees them — never swallowed.
  */
 export interface McpPluginOptions {
-  /** Programmatically-provided servers, merged with on-disk config. */
+  /**
+   * Programmatically-provided servers. The SDK / CLI passes the parsed
+   * `mcpServers` section of `.polaris/config.json` here.
+   */
   readonly servers?: Readonly<Record<string, McpServerConfig>>;
   /** Where to look for `.mcp.json`. Default: project root. */
   readonly mcpJsonPath?: string;
-  /** Where to look for the Polaris config that may carry `mcpServers`. */
-  readonly polarisConfigPath?: string;
 }
 
 declare module '@polaris/core' {
@@ -38,7 +50,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
   return definePlugin({
     name: 'polaris.mcp',
     version: '0.0.0',
-    description: 'Loads MCP servers from .mcp.json and exposes their tools.',
+    description: 'Loads MCP servers from .mcp.json and host options.',
     capabilities: ['mcp:*', 'process:spawn', 'network:*'],
     activates: { always: true },
 
@@ -96,7 +108,7 @@ function mergeConfig(projectRoot: string, opts: McpPluginOptions): MergedConfig 
   const merged = new Map<string, McpServerConfig>();
   const diagnostics: ConfigDiagnostic[] = [];
 
-  // 1) On-disk .mcp.json (Claude-Code-compatible).
+  // 1) `.mcp.json` at the project root — Claude-Code-compatible.
   const mcpJson = opts.mcpJsonPath ?? resolve(projectRoot, '.mcp.json');
   if (existsSync(mcpJson)) {
     const parsed = readJson(mcpJson, 'mcpServers');
@@ -108,22 +120,16 @@ function mergeConfig(projectRoot: string, opts: McpPluginOptions): MergedConfig 
     }
   }
 
-  // 2) Polaris config — `mcpServers` key.
-  const polarisCfg = opts.polarisConfigPath ?? resolve(projectRoot, '.polaris/config.json');
-  if (existsSync(polarisCfg)) {
-    const parsed = readJson(polarisCfg, 'mcpServers');
-    if (parsed.errors) diagnostics.push(...parsed.errors);
-    if (parsed.value) {
-      const r = parseMcpServers(parsed.value);
-      for (const [id, c] of r.servers) merged.set(id, c);
-      diagnostics.push(...r.diagnostics);
-    }
-  }
-
-  // 3) Inline.
+  // 2) Inline servers (the SDK / CLI passes the unified Polaris config's
+  // `mcpServers` section here). `.mcp.json` wins on duplicate id since it
+  // was processed first; that gives Claude-Code-imported configs priority
+  // and keeps the migration safe for users who haven't moved everything to
+  // .polaris/config.json yet.
   if (opts.servers) {
     const r = parseMcpServers(opts.servers as unknown);
-    for (const [id, c] of r.servers) merged.set(id, c);
+    for (const [id, c] of r.servers) {
+      if (!merged.has(id)) merged.set(id, c);
+    }
     diagnostics.push(...r.diagnostics);
   }
 

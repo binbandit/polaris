@@ -12,7 +12,7 @@ import {
   createVllmProvider,
 } from '@polaris/provider-openai-compat';
 import type { Provider, SessionId as SessionIdT } from '@polaris/sdk';
-import { createAgent, makeElicitFn, SessionId } from '@polaris/sdk';
+import { createAgent, loadProjectConfig, makeElicitFn, SessionId } from '@polaris/sdk';
 import { defineCommand } from 'citty';
 import pc from 'picocolors';
 import { createTtyElicitation } from '@/elicit.ts';
@@ -123,13 +123,33 @@ export const runCommand = defineCommand({
     });
     const cwd = process.cwd();
 
+    // Load .polaris/config.json so plugins receive their slice instead of
+    // each one re-parsing the file. Diagnostics surface to the live UI
+    // below.
+    const cfg = loadProjectConfig(cwd);
+
     await using agent = await createAgent({
       provider,
-      plugins: [fsPlugin, searchPlugin, shellPlugin, createMcpPlugin()],
+      plugins: [
+        fsPlugin,
+        searchPlugin,
+        shellPlugin,
+        createMcpPlugin({
+          servers: cfg.config.mcpServers as Record<string, never>,
+        }),
+      ],
       cwd,
       defaultModel: args.model ?? defaultModel,
       elicit: makeElicitFn(createTtyElicitation()),
+      ...(cfg.config.permissions ? { policy: cfg.config.permissions } : {}),
     });
+
+    // Surface config diagnostics so misconfigured users see why something
+    // didn't load.
+    for (const d of cfg.diagnostics) {
+      const tag = d.severity === 'error' ? pc.red('[config]') : pc.yellow('[config]');
+      process.stderr.write(`${tag} ${d.section}: ${d.message}\n`);
+    }
 
     if (live) {
       using ms = agent.bus.on('mcp.stderr', (e) => {
