@@ -19,6 +19,7 @@ export type {
   JSONSchema,
   Message,
   ModelInfo,
+  NormalizedEvent,
   PermissionPolicy,
   PermissionRule,
   Provider,
@@ -36,8 +37,12 @@ export type {
 // SessionId/TurnId/etc. are dual-typed (a branded type AND a runtime factory).
 // Re-export without `type` so both forms come through.
 export {
+  addUsage,
+  computeCostMicroUsd,
+  DEFAULT_POLICY,
   denyAllElicitation,
   makeElicitFn,
+  mergePolicies,
   MessageId,
   newId,
   PermissionDenied,
@@ -47,6 +52,7 @@ export {
   ToolCallId,
   ToolError,
   TurnId,
+  ZERO_USAGE,
 } from '@polaris/core';
 export type { ActivationTriggers, PluginDefinition, PluginManifest } from '@polaris/plugin-api';
 export { definePlugin, defineTool } from '@polaris/plugin-api';
