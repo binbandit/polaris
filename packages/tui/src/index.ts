@@ -1,17 +1,15 @@
 /**
- * @polaris/tui — shared @opentui/react components (M3).
+ * @polaris/tui — calm line-oriented renderer for the Polaris CLI (M3).
  *
- * Calm by default — no animation, copy-friendly, scroll-respecting,
- * --plain auto for non-TTY. Built atop @opentui/react (the same stack
- * opencode and Anthropic both adopted after hitting Ink's incremental-
- * update wall).
+ * Pure presenter functions that turn a `TranscriptObserver` snapshot into
+ * indented, width-wrapped lines. The renderer that actually streams these
+ * to stdout is owned by `@polaris/cli`; this package keeps the visual
+ * contract testable in isolation.
  *
- * Components (planned):
- *   <Composer>          input box, history, slash commands
- *   <Transcript>        scroll-friendly conversation view
- *   <CostMeter>         live tokens/$/budget chrome
- *   <ToolEvent>         streaming tool progress + result
- *   <PermissionPrompt>  approval UI with capability/path explainer
- *   <SessionGraph>      branch picker, fork/replay
+ * Design tenet: calm by default — no animation, no flicker, copy-paste
+ * friendly, screen-reader friendly. Works in every terminal because it
+ * doesn't try to: lines stream out, the cost summary prints once per turn,
+ * the (optional) status hint prints once at startup. tmux-friendly,
+ * CI-friendly, screen-reader-friendly.
  */
-export {};
+export * from './presenter.ts';
