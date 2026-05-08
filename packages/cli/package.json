@@ -21,6 +21,7 @@
     "@polaris/plugin-fs": "workspace:*",
     "@polaris/plugin-shell": "workspace:*",
     "@polaris/provider-anthropic": "workspace:*",
+    "@polaris/provider-openai": "workspace:*",
     "@polaris/mcp": "workspace:*",
     "citty": "^0.1.6",
     "consola": "^3.4.0",

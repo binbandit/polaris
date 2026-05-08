@@ -2,12 +2,45 @@ import fsPlugin from '@polaris/plugin-fs';
 import shellPlugin from '@polaris/plugin-shell';
 import { createMcpPlugin } from '@polaris/mcp';
 import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '@polaris/provider-anthropic';
-import type { SessionId as SessionIdT } from '@polaris/sdk';
+import { createOpenAiProvider, DEFAULT_OPENAI_MODEL } from '@polaris/provider-openai';
+import type { Provider, SessionId as SessionIdT } from '@polaris/sdk';
 import { createAgent, makeElicitFn, SessionId } from '@polaris/sdk';
 import { defineCommand } from 'citty';
 import pc from 'picocolors';
 import { createTtyElicitation } from '../elicit.ts';
 import { formatCost, formatUsage } from '../format.ts';
+
+interface PickedProvider {
+  provider: Provider;
+  defaultModel: string;
+}
+
+/**
+ * Resolve which provider to use. Explicit --provider wins; otherwise we
+ * sniff the model id (gpt-* → openai, claude-* → anthropic). Default
+ * is Anthropic since that's the project's first-class home today.
+ */
+function pickProvider(opts: { providerArg?: string; modelArg?: string }): PickedProvider {
+  const explicit = opts.providerArg?.toLowerCase();
+  const fromModel = opts.modelArg ? sniffProvider(opts.modelArg) : undefined;
+  const choice = explicit ?? fromModel ?? 'anthropic';
+  if (choice === 'openai') {
+    return {
+      provider: createOpenAiProvider(),
+      defaultModel: DEFAULT_OPENAI_MODEL,
+    };
+  }
+  return {
+    provider: createAnthropicProvider(),
+    defaultModel: DEFAULT_ANTHROPIC_MODEL,
+  };
+}
+
+function sniffProvider(model: string): 'anthropic' | 'openai' | undefined {
+  if (model.startsWith('gpt-') || model.startsWith('o1') || model.startsWith('o3')) return 'openai';
+  if (model.startsWith('claude-')) return 'anthropic';
+  return undefined;
+}
 
 export const runCommand = defineCommand({
   meta: {
@@ -39,6 +72,10 @@ export const runCommand = defineCommand({
       alias: 'p',
       description: 'Print final answer only; suppress live tool/usage chrome.',
     },
+    provider: {
+      type: 'string',
+      description: "Provider id: 'anthropic' (default) or 'openai'. Auto-detects from --model prefix.",
+    },
   },
   async run({ args }) {
     const rawPrompt: unknown = (args as { prompt?: unknown }).prompt;
@@ -57,14 +94,17 @@ export const runCommand = defineCommand({
     const useColor = !args.plain && (process.stdout.isTTY ?? false);
     const live = !args.print && useColor;
 
-    const provider = createAnthropicProvider();
+    const { provider, defaultModel } = pickProvider({
+      providerArg: typeof args.provider === 'string' ? args.provider : undefined,
+      modelArg: typeof args.model === 'string' ? args.model : undefined,
+    });
     const cwd = process.cwd();
 
     await using agent = await createAgent({
       provider,
       plugins: [fsPlugin, shellPlugin, createMcpPlugin()],
       cwd,
-      defaultModel: args.model ?? DEFAULT_ANTHROPIC_MODEL,
+      defaultModel: args.model ?? defaultModel,
       elicit: makeElicitFn(createTtyElicitation()),
     });
 
