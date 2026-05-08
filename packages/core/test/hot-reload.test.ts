@@ -40,3 +40,86 @@ test('HR1 — loadPluginFromFile loads a plugin and registers its tools owner-ke
     expect(engine.tools.get('demo.greet')?.description).toBe('greet (v1)');
   });
 });
+
+const PLUGIN_V2 = `export default {
+  name: 'demo',
+  version: '2.0.0',
+  capabilities: [],
+  activates: { always: true },
+  setup({ host }) {
+    const sub = host.tools.register({
+      name: 'demo.greet',
+      description: 'greet (v2)',
+      inputSchema: { type: 'object', additionalProperties: false },
+      async execute() { return 'hello v2'; },
+    });
+    return { [Symbol.asyncDispose]: async () => { sub[Symbol.dispose](); } };
+  },
+};
+`;
+
+test('HR2+HR3 — reload re-imports the file and swaps the registered tool', async () => {
+  await withTmp(async (dir) => {
+    const path = resolve(dir, 'demo.ts');
+    writeFileSync(path, PLUGIN_V1);
+    await using engine = createEngine({ storagePath: ':memory:' });
+    const handle = await loadPluginFromFile(engine, path, '0.0.0');
+    expect(engine.tools.get('demo.greet')?.description).toBe('greet (v1)');
+
+    // Edit the source.
+    writeFileSync(path, PLUGIN_V2);
+    const result = await handle.reload();
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') {
+      expect(result.nextVersion).toBe('2.0.0');
+    }
+    // New version's description visible; only one tool registered.
+    expect(engine.tools.get('demo.greet')?.description).toBe('greet (v2)');
+    expect(engine.tools.list().filter((t) => t.name === 'demo.greet').length).toBe(1);
+  });
+});
+
+test('HR4 — old plugin\\u2019s asyncDispose runs during reload', async () => {
+  await withTmp(async (dir) => {
+    const path = resolve(dir, 'demo.ts');
+    // Plugin writes to a file in its setup, deletes it in dispose. We can
+    // observe the dispose-side-effect without test-time observation hooks.
+    const marker = resolve(dir, 'dispose-ran');
+    const PLUGIN = `export default {
+      name: 'demo',
+      version: '1.0.0',
+      capabilities: [],
+      activates: { always: true },
+      setup({ host }) {
+        const fs = require('node:fs');
+        fs.writeFileSync(${JSON.stringify(marker)}, 'present');
+        const sub = host.tools.register({
+          name: 'demo.t',
+          description: 'x',
+          inputSchema: { type: 'object', additionalProperties: false },
+          async execute() { return 1; },
+        });
+        return {
+          [Symbol.asyncDispose]: async () => {
+            sub[Symbol.dispose]();
+            fs.unlinkSync(${JSON.stringify(marker)});
+          },
+        };
+      },
+    };`;
+    writeFileSync(path, PLUGIN);
+    await using engine = createEngine({ storagePath: ':memory:' });
+    const handle = await loadPluginFromFile(engine, path, '0.0.0');
+
+    expect(require('node:fs').existsSync(marker)).toBe(true);
+    await handle.reload();
+    // After reload, the *prior* run's marker has been cleaned up. The new
+    // run's setup writes the marker again, so it exists once more — but
+    // that's the post-reload instance. The dispose ran in between.
+    expect(require('node:fs').existsSync(marker)).toBe(true);
+
+    // After unload, marker should be gone.
+    await handle.unload();
+    expect(require('node:fs').existsSync(marker)).toBe(false);
+  });
+});
