@@ -19,6 +19,31 @@ test('search.glob finds files matching pattern', async () => {
   }
 });
 
+test('search.glob honors patterns from .gitignore', async () => {
+  const h = await makeHarness(searchPlugin);
+  try {
+    await Bun.write(`${h.cwd}/.gitignore`, 'dist/\n*.log\nbuild\n');
+    await Bun.write(`${h.cwd}/keep.ts`, '');
+    await Bun.write(`${h.cwd}/dist/out.ts`, '');
+    await Bun.write(`${h.cwd}/server.log`, '');
+    await Bun.write(`${h.cwd}/build/x.ts`, '');
+
+    const r = await h.invoke('search.glob', { pattern: '**/*' });
+
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') {
+      const paths = r.output as string[];
+      expect(paths).toContain('keep.ts');
+      // Negative assertions — these patterns from .gitignore must be honored.
+      expect(paths.some((p) => p.startsWith('dist/'))).toBe(false);
+      expect(paths.some((p) => p.endsWith('.log'))).toBe(false);
+      expect(paths.some((p) => p.startsWith('build/'))).toBe(false);
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
 test('search.glob ignores node_modules by default', async () => {
   const h = await makeHarness(searchPlugin);
   try {
