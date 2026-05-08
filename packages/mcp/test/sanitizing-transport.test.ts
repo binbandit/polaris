@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
-import { SanitizingStdioTransport } from '../src/sanitizing-stdio-transport.ts';
+import { SanitizingStdioTransport } from '@/sanitizing-stdio-transport.ts';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
-import type { SpuriousOutput } from '../src/types.ts';
+import type { SpuriousOutput } from '@/types.ts';
 import { resolve } from 'node:path';
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/echo-server.ts');

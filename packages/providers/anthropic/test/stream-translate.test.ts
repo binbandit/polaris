@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { translateEvents } from '../src/provider.ts';
+import { translateEvents } from '@/provider.ts';
 
 async function* events(...e: unknown[]): AsyncIterable<never> {
   for (const x of e) yield x as never;
@@ -89,7 +89,11 @@ test('translateEvents — tool-use block: start, JSON deltas, end with parsed in
     ),
   );
   const start = out.find((e) => e.type === 'tool-call-start');
-  expect(start).toEqual({ type: 'tool-call-start', id: 'toolu_1', name: 'search' });
+  expect(start?.type).toBe('tool-call-start');
+  if (start?.type === 'tool-call-start') {
+    expect(String(start.id)).toBe('toolu_1');
+    expect(start.name).toBe('search');
+  }
   const deltas = out.filter((e) => e.type === 'tool-call-delta');
   expect(deltas.length).toBe(2);
   const end = out.find((e) => e.type === 'tool-call-end');

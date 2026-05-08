@@ -1,10 +1,10 @@
-import { ToolError, ValidationError } from '../errors.ts';
-import type { EventBus } from '../events/bus.ts';
-import type { EngineEventMap } from '../events/engine-events.ts';
-import type { Matcher } from '../permissions/matcher.ts';
-import { askApproval, toolDemandsApproval } from '../permissions/approval.ts';
-import type { ToolCallId, TurnId } from '../types/ids.ts';
-import type { ToolContext, ToolDef, ToolEvent } from '../types/tool.ts';
+import { ToolError, ValidationError } from '@/errors.ts';
+import type { EventBus } from '@/events/bus.ts';
+import type { EngineEventMap } from '@/events/engine-events.ts';
+import type { Matcher } from '@/permissions/matcher.ts';
+import { askApproval, toolDemandsApproval } from '@/permissions/approval.ts';
+import type { ToolCallId, TurnId } from '@/types/ids.ts';
+import type { ToolContext, ToolDef, ToolEvent } from '@/types/tool.ts';
 import type { HookRegistry } from './hook-registry.ts';
 
 /**
@@ -41,7 +41,7 @@ export interface ToolRuntimeDeps {
   readonly hooks: HookRegistry;
   readonly matcher: Matcher;
   readonly validate: (
-    schema: import('../types/tool.ts').JSONSchema,
+    schema: import('@/types/tool.ts').JSONSchema,
     input: unknown,
   ) => { ok: true } | { ok: false; error: string };
 }

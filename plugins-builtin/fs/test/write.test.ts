@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { makeHarness } from './helpers.ts';
-import fsPlugin from '../src/index.ts';
+import fsPlugin from '@/index.ts';
 
 test('F6 — fs.write creates a new file', async () => {
   const h = await makeHarness(fsPlugin);

@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { parseConfig } from '../src/config/parse.ts';
+import { parseConfig } from '@/config/parse.ts';
 
 test('K1 — parseConfig({}) returns the empty/default ParsedConfig', () => {
   const r = parseConfig({});

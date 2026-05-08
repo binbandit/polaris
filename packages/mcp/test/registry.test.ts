@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { resolve } from 'node:path';
-import { createMcpRegistry } from '../src/registry.ts';
-import type { ServerStatus, SpuriousOutput } from '../src/types.ts';
+import { createMcpRegistry } from '@/registry.ts';
+import type { ServerStatus, SpuriousOutput } from '@/types.ts';
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/echo-server.ts');
 

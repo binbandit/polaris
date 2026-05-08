@@ -13,6 +13,7 @@
  *
  * Used by mcp.test.ts.
  */
+export {};
 
 console.log('hello banner — not JSON-RPC, should be flagged'); // spurious stdout
 console.log('{"this":"is json but not jsonrpc"}'); // spurious because no jsonrpc field

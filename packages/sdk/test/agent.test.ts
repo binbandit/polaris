@@ -6,7 +6,7 @@ import {
   type Provider,
   type ProviderCapabilities,
   type StreamPacket,
-} from '../src/index.ts';
+} from '@/index.ts';
 import { definePlugin, defineTool } from '@polaris/plugin-api';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

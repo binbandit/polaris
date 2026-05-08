@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { makeHarness } from '@polaris/plugin-testkit';
-import shellPlugin from '../src/index.ts';
+import shellPlugin from '@/index.ts';
 
 async function setup() {
   const harness = await makeHarness(shellPlugin);

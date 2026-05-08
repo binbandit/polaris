@@ -1,4 +1,4 @@
-import type { ElicitFn, ElicitRequest, ElicitResponse } from '../types/tool.ts';
+import type { ElicitFn, ElicitRequest, ElicitResponse } from '@/types/tool.ts';
 
 /**
  * An elicitation transport — what UI fields a tool needs are surfaced here.

@@ -5,6 +5,7 @@
  *
  * Used to verify the hook-spawning Module passes the right payload.
  */
+export {};
 const payload = await Bun.stdin.text();
 const target = process.env.RECORD_TO;
 if (target) await Bun.write(target, payload);

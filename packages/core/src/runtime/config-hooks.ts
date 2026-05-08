@@ -1,8 +1,8 @@
-import type { Engine } from '../engine.ts';
-import type { HookConfigEntry } from '../config/schema.ts';
-import { HookId } from '../types/ids.ts';
-import type { HookEvent, HookHandler, HookPayload, HookResult } from '../types/hooks.ts';
-import { compileGlob } from '../glob.ts';
+import type { Engine } from '@/engine.ts';
+import type { HookConfigEntry } from '@/config/schema.ts';
+import { HookId } from '@/types/ids.ts';
+import type { HookEvent, HookHandler, HookPayload, HookResult } from '@/types/hooks.ts';
+import { compileGlob } from '@/glob.ts';
 
 /**
  * Take the parsed `config.hooks` array and register each entry as a live

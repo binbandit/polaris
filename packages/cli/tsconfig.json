@@ -1,5 +1,24 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "rootDir": "src", "outDir": "dist" },
-  "include": ["src"]
+  "compilerOptions": {
+    "outDir": "dist",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": [
+        "src/*",
+        "../core/src/*",
+        "../sdk/src/*",
+        "../plugin-api/src/*",
+        "../mcp/src/*",
+        "../providers/anthropic/src/*",
+        "../providers/openai/src/*",
+        "../providers/openai-compat/src/*",
+        "../../plugins-builtin/fs/src/*",
+        "../../plugins-builtin/search/src/*",
+        "../../plugins-builtin/shell/src/*"
+      ]
+    },
+    "ignoreDeprecations": "6.0"
+  },
+  "include": ["src", "test"]
 }

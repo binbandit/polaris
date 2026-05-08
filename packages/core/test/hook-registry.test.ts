@@ -8,7 +8,7 @@ import {
   type EngineEventMap,
   type HookHandler,
   type ToolDef,
-} from '../src/index.ts';
+} from '@/index.ts';
 
 const dummyTool: ToolDef = {
   name: 'noop',

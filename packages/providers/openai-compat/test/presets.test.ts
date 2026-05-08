@@ -5,7 +5,7 @@ import {
   createGroqProvider,
   createLmStudioProvider,
   createVllmProvider,
-} from '../src/presets.ts';
+} from '@/presets.ts';
 
 test('C10 — Ollama preset uses localhost:11434/v1 with parallel-tools off', async () => {
   const p = createOllamaProvider();

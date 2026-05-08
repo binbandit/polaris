@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
-import { mergeConfigs } from '../src/config/merge.ts';
-import type { PolarisConfig } from '../src/config/schema.ts';
+import { mergeConfigs } from '@/config/merge.ts';
+import type { PolarisConfig } from '@/config/schema.ts';
 
 const empty = (): PolarisConfig => ({ defaults: {}, mcpServers: {}, hooks: [] });
 

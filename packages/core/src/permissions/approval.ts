@@ -1,7 +1,7 @@
-import type { ToolCallId } from '../types/ids.ts';
-import type { ToolContext, ToolDef, ElicitFn } from '../types/tool.ts';
-import type { EventBus } from '../events/bus.ts';
-import type { EngineEventMap } from '../events/engine-events.ts';
+import type { ToolCallId } from '@/types/ids.ts';
+import type { ToolContext, ToolDef, ElicitFn } from '@/types/tool.ts';
+import type { EventBus } from '@/events/bus.ts';
+import type { EngineEventMap } from '@/events/engine-events.ts';
 
 /**
  * The Approval Module — responsible for everything about asking the user

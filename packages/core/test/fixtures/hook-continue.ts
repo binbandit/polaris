@@ -5,5 +5,6 @@
  *
  * Used by config-hooks.test.ts.
  */
-const _payload = await Bun.stdin.text();
+export {};
+await Bun.stdin.text();
 process.stdout.write(JSON.stringify({ action: 'continue' }));

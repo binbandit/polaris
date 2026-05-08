@@ -10,7 +10,7 @@ import {
   newId,
   denyAllElicitation,
   makeElicitFn,
-} from '../src/index.ts';
+} from '@/index.ts';
 
 // ── errors ──────────────────────────────────────────────────────────────────
 

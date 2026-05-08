@@ -7,8 +7,8 @@ import {
   ToolCallId,
   TurnId,
   type ToolDef,
-} from '../src/index.ts';
-import { registerConfigHooks } from '../src/runtime/config-hooks.ts';
+} from '@/index.ts';
+import { registerConfigHooks } from '@/runtime/config-hooks.ts';
 
 const HOOK_DIR = resolve(import.meta.dir, 'fixtures');
 

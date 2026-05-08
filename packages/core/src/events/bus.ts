@@ -9,7 +9,17 @@
  *   using sub = bus.on('text-delta', e => paint(e.text));
  */
 
-export type Listener<T> = (event: T) => void | Promise<void>;
+/**
+ * Listener return type is `void` — that triggers TypeScript's "void special
+ * rule": any function regardless of its actual return type is assignable to
+ * a `() => void` slot. Means tests can write `bus.on('x', e => seen.push(e))`
+ * without TS complaining about the `number` from Array.prototype.push.
+ *
+ * Async listeners returning Promise still work — the runtime detects them
+ * via duck-typing in `emit()` and routes rejections through the error
+ * channel.
+ */
+export type Listener<T> = (event: T) => void;
 
 export interface Subscription extends Disposable {
   /** Imperative dispose — equivalent to `[Symbol.dispose]()`. */
@@ -78,7 +88,9 @@ export function createEventBus<
       if (!set) return;
       for (const l of [...set]) {
         try {
-          const r = (l as Listener<EventMap[typeof type]>)(event);
+          // Listener return is typed `void` (special rule). At runtime
+          // it might be anything — including a Promise we should observe.
+          const r = (l as Listener<EventMap[typeof type]>)(event) as unknown;
           if (r && typeof (r as Promise<void>).catch === 'function') {
             (r as Promise<void>).catch((err) => {
               // Async listener errors must not poison the emitter.

@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { parseMcpServers } from '../src/config.ts';
+import { parseMcpServers } from '@/config.ts';
 
 test('parseMcpServers — valid stdio entry', () => {
   const r = parseMcpServers({

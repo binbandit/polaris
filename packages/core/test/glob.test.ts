@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { compileGlob, globMatch } from '../src/glob.ts';
+import { compileGlob, globMatch } from '@/glob.ts';
 
 test('G1 — bare literal matches itself only', () => {
   const m = compileGlob('foo.ts');

@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { makeHarness } from './helpers.ts';
-import fsPlugin from '../src/index.ts';
+import fsPlugin from '@/index.ts';
 
 test('F1 — fs.read returns the full file contents', async () => {
   const h = await makeHarness(fsPlugin);

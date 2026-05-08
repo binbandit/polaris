@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { createToolRegistry, type ToolDef } from '../src/index.ts';
+import { createToolRegistry, type ToolDef } from '@/index.ts';
 
 const tool = (name: string): ToolDef => ({
   name,

@@ -1,8 +1,8 @@
-import type { PolarisError } from '../errors.ts';
-import type { NormalizedEvent } from '../types/events.ts';
-import type { SessionId, ToolCallId, TurnId } from '../types/ids.ts';
-import type { PermissionDecision } from '../types/permissions.ts';
-import type { Usage } from '../types/usage.ts';
+import type { PolarisError } from '@/errors.ts';
+import type { NormalizedEvent } from '@/types/events.ts';
+import type { SessionId, ToolCallId, TurnId } from '@/types/ids.ts';
+import type { PermissionDecision } from '@/types/permissions.ts';
+import type { Usage } from '@/types/usage.ts';
 
 /**
  * The canonical event map for the engine bus. Frontends, the session store,

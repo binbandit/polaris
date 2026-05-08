@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { makeHarness } from './helpers.ts';
-import searchPlugin from '../src/index.ts';
+import searchPlugin from '@/index.ts';
 
 test('search.grep finds a literal string in a file', async () => {
   const h = await makeHarness(searchPlugin);

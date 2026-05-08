@@ -11,7 +11,7 @@ import {
   type EngineEventMap,
   type ElicitFn,
   type ToolDef,
-} from '../src/index.ts';
+} from '@/index.ts';
 
 const okTool: ToolDef = {
   name: 'noop.ok',

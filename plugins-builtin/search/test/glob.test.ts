@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { makeHarness } from './helpers.ts';
-import searchPlugin from '../src/index.ts';
+import searchPlugin from '@/index.ts';
 
 test('search.glob finds files matching pattern', async () => {
   const h = await makeHarness(searchPlugin);

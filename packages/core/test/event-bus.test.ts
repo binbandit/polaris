@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { createEventBus } from '../src/index.ts';
+import { createEventBus } from '@/index.ts';
 
 interface Map {
   ping: { count: number };

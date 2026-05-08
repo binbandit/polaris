@@ -4,7 +4,7 @@ import {
   mergePolicies,
   isCapabilityMatch,
   type PermissionPolicy,
-} from '../src/index.ts';
+} from '@/index.ts';
 
 const baseReq = (caps: readonly string[], tool = 'foo.bar') => ({
   tool,

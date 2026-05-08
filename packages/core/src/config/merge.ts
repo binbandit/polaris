@@ -1,4 +1,4 @@
-import { mergePolicies } from '../permissions/policy.ts';
+import { mergePolicies } from '@/permissions/policy.ts';
 import { EMPTY_CONFIG, type PolarisConfig } from './schema.ts';
 
 /**

@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { makeHarness } from './helpers.ts';
-import fsPlugin from '../src/index.ts';
+import fsPlugin from '@/index.ts';
 
 test('F9 — fs.edit replaces a unique occurrence', async () => {
   const h = await makeHarness(fsPlugin);

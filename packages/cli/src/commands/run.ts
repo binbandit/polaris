@@ -15,8 +15,8 @@ import type { Provider, SessionId as SessionIdT } from '@polaris/sdk';
 import { createAgent, makeElicitFn, SessionId } from '@polaris/sdk';
 import { defineCommand } from 'citty';
 import pc from 'picocolors';
-import { createTtyElicitation } from '../elicit.ts';
-import { formatCost, formatUsage } from '../format.ts';
+import { createTtyElicitation } from '@/elicit.ts';
+import { formatCost, formatUsage } from '@/format.ts';
 
 interface PickedProvider {
   provider: Provider;

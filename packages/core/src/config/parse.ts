@@ -1,4 +1,4 @@
-import type { PermissionPolicy, PermissionRule } from '../types/permissions.ts';
+import type { PermissionPolicy, PermissionRule } from '@/types/permissions.ts';
 import {
   EMPTY_CONFIG,
   type ConfigDefaults,

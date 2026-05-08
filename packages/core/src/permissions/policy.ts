@@ -1,4 +1,4 @@
-import type { PermissionPolicy, PermissionRule } from '../types/permissions.ts';
+import type { PermissionPolicy, PermissionRule } from '@/types/permissions.ts';
 
 /**
  * Default policy — sandboxed-by-default. Read of the project tree is allowed,

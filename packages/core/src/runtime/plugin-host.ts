@@ -1,8 +1,8 @@
-import type { EventBus } from '../events/bus.ts';
-import type { EngineEventMap } from '../events/engine-events.ts';
-import type { HookEvent, HookHandler } from '../types/hooks.ts';
-import type { Provider } from '../types/provider.ts';
-import type { ToolDef } from '../types/tool.ts';
+import type { EventBus } from '@/events/bus.ts';
+import type { EngineEventMap } from '@/events/engine-events.ts';
+import type { HookEvent, HookHandler } from '@/types/hooks.ts';
+import type { Provider } from '@/types/provider.ts';
+import type { ToolDef } from '@/types/tool.ts';
 import type { HookRegistry } from './hook-registry.ts';
 import type { ToolRegistry } from './tool-registry.ts';
 import { createOwnerRegistry, type OwnerRegistry } from './owner-registry.ts';

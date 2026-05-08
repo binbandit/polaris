@@ -2,9 +2,9 @@ import { test, expect } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
-import { loadConfigFile, loadProjectConfig } from '../src/config/load.ts';
-import { configToEngineOptions } from '../src/config/apply.ts';
-import type { PolarisConfig } from '../src/config/schema.ts';
+import { loadConfigFile, loadProjectConfig } from '@/config/load.ts';
+import { configToEngineOptions } from '@/config/apply.ts';
+import type { PolarisConfig } from '@/config/schema.ts';
 
 function withTmp<T>(fn: (dir: string) => T): T {
   const dir = mkdtempSync(`${tmpdir()}/polaris-config-`);

@@ -1,11 +1,11 @@
-import { CancelledError } from '../errors.ts';
-import type { EventBus } from '../events/bus.ts';
-import type { EngineEventMap } from '../events/engine-events.ts';
-import type { HookRegistry } from '../runtime/hook-registry.ts';
-import type { ToolRegistry } from '../runtime/tool-registry.ts';
-import type { ToolRuntime } from '../runtime/tool-runtime.ts';
-import type { ToolCallId, TurnId } from '../types/ids.ts';
-import { ToolCallId as mkToolCallId } from '../types/ids.ts';
+import { CancelledError } from '@/errors.ts';
+import type { EventBus } from '@/events/bus.ts';
+import type { EngineEventMap } from '@/events/engine-events.ts';
+import type { HookRegistry } from '@/runtime/hook-registry.ts';
+import type { ToolRegistry } from '@/runtime/tool-registry.ts';
+import type { ToolRuntime } from '@/runtime/tool-runtime.ts';
+import type { ToolCallId, TurnId } from '@/types/ids.ts';
+import { ToolCallId as mkToolCallId } from '@/types/ids.ts';
 import type {
   AssistantMessage,
   Message,
@@ -15,10 +15,10 @@ import type {
   ThinkingPart,
   ToolResultPart,
   ToolUsePart,
-} from '../types/index.ts';
-import type { ElicitFn, ToolDef } from '../types/tool.ts';
-import type { ModelPricing, StopReason, Usage } from '../types/usage.ts';
-import { addUsage, computeCostMicroUsd, ZERO_USAGE } from '../types/usage.ts';
+} from '@/types/index.ts';
+import type { ElicitFn, ToolDef } from '@/types/tool.ts';
+import type { ModelPricing, StopReason, Usage } from '@/types/usage.ts';
+import { addUsage, computeCostMicroUsd, ZERO_USAGE } from '@/types/usage.ts';
 
 /**
  * The agent loop.
@@ -269,7 +269,7 @@ interface ConsumedStream {
 }
 
 async function consumeStream(
-  stream: AsyncIterable<import('../types/events.ts').NormalizedEvent>,
+  stream: AsyncIterable<import('@/types/events.ts').NormalizedEvent>,
   turnId: TurnId,
   bus: EventBus<EngineEventMap>,
   pricing: ModelPricing | undefined,

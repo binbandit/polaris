@@ -1,4 +1,4 @@
-import type { EngineOptions } from '../engine.ts';
+import type { EngineOptions } from '@/engine.ts';
 import type { PolarisConfig } from './schema.ts';
 
 /**

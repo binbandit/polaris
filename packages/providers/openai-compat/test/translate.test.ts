@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { translateRequest } from '../src/translate.ts';
+import { translateRequest } from '@/translate.ts';
 import { ToolCallId } from '@polaris/core';
 
 test('C1 — string user message round-trips as a user message', () => {
@@ -9,7 +9,7 @@ test('C1 — string user message round-trips as a user message', () => {
   expect(r.messages).toEqual([{ role: 'user', content: 'hello' }]);
 });
 
-import { translateStopReason } from '../src/translate.ts';
+import { translateStopReason } from '@/translate.ts';
 
 test('C5 — stop reason mapping', () => {
   // 'stop' (model finished naturally) → end-turn

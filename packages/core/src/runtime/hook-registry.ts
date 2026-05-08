@@ -1,6 +1,6 @@
-import type { EventBus } from '../events/bus.ts';
-import type { EngineEventMap } from '../events/engine-events.ts';
-import type { HookEvent, HookHandler, HookPayload, HookResult } from '../types/hooks.ts';
+import type { EventBus } from '@/events/bus.ts';
+import type { EngineEventMap } from '@/events/engine-events.ts';
+import type { HookEvent, HookHandler, HookPayload, HookResult } from '@/types/hooks.ts';
 
 /**
  * Hook registry — handlers indexed by event, dispatched in priority order.

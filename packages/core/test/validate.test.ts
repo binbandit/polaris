@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { validateJsonSchema } from '../src/index.ts';
+import { validateJsonSchema } from '@/index.ts';
 
 test('V1 — empty schema accepts anything', () => {
   expect(validateJsonSchema({}, 42).ok).toBe(true);

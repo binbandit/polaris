@@ -16,7 +16,7 @@ import {
   type Provider,
   type ProviderCapabilities,
   type ToolDef,
-} from '../src/index.ts';
+} from '@/index.ts';
 
 const CAPS: ProviderCapabilities = {
   toolUse: true,

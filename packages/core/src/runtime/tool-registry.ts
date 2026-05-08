@@ -1,5 +1,5 @@
-import type { ToolDef } from '../types/tool.ts';
-import { ValidationError } from '../errors.ts';
+import type { ToolDef } from '@/types/tool.ts';
+import { ValidationError } from '@/errors.ts';
 import { createOwnerRegistry, type OwnerRegistry } from './owner-registry.ts';
 
 /**

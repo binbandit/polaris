@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { translateRequest, translateStopReason } from '../src/translate.ts';
+import { translateRequest, translateStopReason } from '@/translate.ts';
 import { ToolCallId } from '@polaris/core';
 
 test('translateRequest — string user message', () => {

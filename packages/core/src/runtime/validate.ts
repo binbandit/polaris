@@ -8,7 +8,7 @@
  * minimum, maximum, minLength, maxLength, pattern, minItems, maxItems,
  * items (single schema), oneOf, anyOf, allOf, $ref (only local #/...).
  */
-import type { JSONSchema } from '../types/tool.ts';
+import type { JSONSchema } from '@/types/tool.ts';
 
 export type ValidateResult = { ok: true } | { ok: false; error: string; path: string };
 

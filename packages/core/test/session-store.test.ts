@@ -7,7 +7,7 @@ import {
   ZERO_USAGE,
   type Usage,
   type SessionStore,
-} from '../src/index.ts';
+} from '@/index.ts';
 
 function memStore(): SessionStore {
   return createSessionStore({ path: ':memory:' });

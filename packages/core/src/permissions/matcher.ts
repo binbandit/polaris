@@ -3,9 +3,9 @@ import type {
   PermissionPolicy,
   PermissionRequest,
   PermissionRule,
-} from '../types/permissions.ts';
-import type { Capability } from '../types/tool.ts';
-import { compileGlob, type GlobMatcher } from '../glob.ts';
+} from '@/types/permissions.ts';
+import type { Capability } from '@/types/tool.ts';
+import { compileGlob, type GlobMatcher } from '@/glob.ts';
 
 /**
  * Match a permission request against a layered policy. First-match-wins,

@@ -1,4 +1,4 @@
-import type { PermissionPolicy } from '../types/permissions.ts';
+import type { PermissionPolicy } from '@/types/permissions.ts';
 
 /**
  * Polaris configuration — the typed shape of `.polaris/config.json`.
