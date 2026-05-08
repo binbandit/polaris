@@ -4,6 +4,13 @@ import shellPlugin from '@polaris/plugin-shell';
 import { createMcpPlugin } from '@polaris/mcp';
 import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '@polaris/provider-anthropic';
 import { createOpenAiProvider, DEFAULT_OPENAI_MODEL } from '@polaris/provider-openai';
+import {
+  createGroqProvider,
+  createLmStudioProvider,
+  createOllamaProvider,
+  createOpenRouterProvider,
+  createVllmProvider,
+} from '@polaris/provider-openai-compat';
 import type { Provider, SessionId as SessionIdT } from '@polaris/sdk';
 import { createAgent, makeElicitFn, SessionId } from '@polaris/sdk';
 import { defineCommand } from 'citty';
@@ -25,21 +32,35 @@ function pickProvider(opts: { providerArg?: string; modelArg?: string }): Picked
   const explicit = opts.providerArg?.toLowerCase();
   const fromModel = opts.modelArg ? sniffProvider(opts.modelArg) : undefined;
   const choice = explicit ?? fromModel ?? 'anthropic';
-  if (choice === 'openai') {
-    return {
-      provider: createOpenAiProvider(),
-      defaultModel: DEFAULT_OPENAI_MODEL,
-    };
+  switch (choice) {
+    case 'openai':
+      return { provider: createOpenAiProvider(), defaultModel: DEFAULT_OPENAI_MODEL };
+    case 'ollama':
+      return { provider: createOllamaProvider(), defaultModel: opts.modelArg ?? 'llama3.3' };
+    case 'openrouter':
+      return {
+        provider: createOpenRouterProvider(),
+        defaultModel: opts.modelArg ?? 'openai/gpt-5.5',
+      };
+    case 'groq':
+      return { provider: createGroqProvider(), defaultModel: opts.modelArg ?? 'llama-3.3-70b' };
+    case 'lmstudio':
+      return { provider: createLmStudioProvider(), defaultModel: opts.modelArg ?? 'local-model' };
+    case 'vllm':
+      return { provider: createVllmProvider(), defaultModel: opts.modelArg ?? 'local-model' };
+    default:
+      return { provider: createAnthropicProvider(), defaultModel: DEFAULT_ANTHROPIC_MODEL };
   }
-  return {
-    provider: createAnthropicProvider(),
-    defaultModel: DEFAULT_ANTHROPIC_MODEL,
-  };
 }
 
-function sniffProvider(model: string): 'anthropic' | 'openai' | undefined {
+function sniffProvider(model: string): string | undefined {
   if (model.startsWith('gpt-') || model.startsWith('o1') || model.startsWith('o3')) return 'openai';
   if (model.startsWith('claude-')) return 'anthropic';
+  if (model.startsWith('llama') || model.startsWith('qwen') || model.startsWith('deepseek')) {
+    return 'ollama';
+  }
+  // Path-style ids (e.g. "openai/gpt-5.5") imply openrouter routing.
+  if (model.includes('/')) return 'openrouter';
   return undefined;
 }
 
@@ -75,7 +96,8 @@ export const runCommand = defineCommand({
     },
     provider: {
       type: 'string',
-      description: "Provider id: 'anthropic' (default) or 'openai'. Auto-detects from --model prefix.",
+      description:
+        "Provider: anthropic (default), openai, ollama, openrouter, groq, lmstudio, vllm. Sniffed from --model when omitted.",
     },
   },
   async run({ args }) {

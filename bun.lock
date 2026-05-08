@@ -25,6 +25,7 @@
         "@polaris/plugin-shell": "workspace:*",
         "@polaris/provider-anthropic": "workspace:*",
         "@polaris/provider-openai": "workspace:*",
+        "@polaris/provider-openai-compat": "workspace:*",
         "@polaris/sdk": "workspace:*",
         "citty": "^0.1.6",
         "consola": "^3.4.0",
