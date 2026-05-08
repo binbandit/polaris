@@ -51,6 +51,25 @@ test('search.grep returns line, column, and snippet per hit', async () => {
   }
 });
 
+test('search.grep accepts a regex pattern when regex=true', async () => {
+  const h = await makeHarness(searchPlugin);
+  try {
+    await Bun.write(`${h.cwd}/log.txt`, 'INFO: ok\nERROR: bad\nWARN: meh\nERROR: worse\n');
+
+    const r = await h.invoke('search.grep', { pattern: '^ERROR', regex: true });
+
+    expect(r.status).toBe('ok');
+    if (r.status === 'ok') {
+      const matches = r.output as Array<{ line: number; snippet: string }>;
+      expect(matches.length).toBe(2);
+      expect(matches[0]?.line).toBe(2);
+      expect(matches[1]?.line).toBe(4);
+    }
+  } finally {
+    h.cleanup();
+  }
+});
+
 test('search.grep reports every match in a file (multiple hits)', async () => {
   const h = await makeHarness(searchPlugin);
   try {
