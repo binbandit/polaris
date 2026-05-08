@@ -14,6 +14,7 @@
     "@polaris/plugin-api": "workspace:*"
   },
   "devDependencies": {
+    "@polaris/plugin-testkit": "workspace:*",
     "typescript": "^6.0.0",
     "@types/bun": "^1.3.0"
   }

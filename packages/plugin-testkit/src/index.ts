@@ -1,17 +1,14 @@
 /**
- * @polaris/plugin-testkit — testing harness for plugin authors (M2).
+ * @polaris/plugin-testkit — the testing harness for Polaris plugins.
  *
- * Public surface (planned):
- *   createMockHost(opts)                  fake PluginHost with assertable spies
- *   runPlugin(plugin, opts)               drive a full lifecycle in-process
- *   captureToolCall(host, name, input)    invoke a registered tool, get the result
- *   stdioFixture(serverScriptPath)        spawn an MCP server and assert
- *                                         protocol-level invariants without
- *                                         depending on the MCP Inspector UI
+ * Plugin authors get a typed Interface for spinning up an in-process host,
+ * invoking tools through the runtime, and asserting against bus events —
+ * without copy-pasting 60 lines of engine wiring into every test file.
  *
- * Why this exists: the dominant failure mode for MCP/plugin authors is
- * "ship and pray" — only ~5% of MCP servers ship with tests. Polaris
- * plugins should be testable in seconds, with real subprocess fixtures
- * for stdio-transport servers.
+ * Public surface:
+ *   makeHarness(plugin, opts?) → Harness
+ *   Harness has: cwd, host, bus, invoke, register, cleanup,
+ *                listToolEvents, await using disposal
  */
-export {};
+export { makeHarness } from './harness.ts';
+export type { Harness, HarnessOptions } from './harness.ts';
