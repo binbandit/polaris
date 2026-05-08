@@ -30,6 +30,7 @@ export default definePlugin({
           const g = new Bun.Glob(args.pattern);
           const out: string[] = [];
           for await (const f of g.scan({ cwd: root, onlyFiles: true, dot: false })) {
+            if (isAlwaysIgnored(f)) continue;
             out.push(f);
           }
           return out;
@@ -44,3 +45,9 @@ export default definePlugin({
     };
   },
 });
+
+const ALWAYS_IGNORE = ['node_modules/'];
+
+function isAlwaysIgnored(relPath: string): boolean {
+  return ALWAYS_IGNORE.some((seg) => relPath.startsWith(seg) || relPath.includes(`/${seg}`));
+}
