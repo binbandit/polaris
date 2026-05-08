@@ -92,6 +92,24 @@ function translateUserParts(parts: ReadonlyArray<ContentPart>, out: ChatMessage[
   flushText();
 }
 
+export function translateStopReason(
+  reason: string | null | undefined,
+): import('@polaris/core').StopReason {
+  switch (reason) {
+    case 'stop':
+      return 'end-turn';
+    case 'length':
+      return 'max-tokens';
+    case 'tool_calls':
+    case 'function_call':
+      return 'tool-use';
+    case 'content_filter':
+      return 'refusal';
+    default:
+      return 'end-turn';
+  }
+}
+
 function stringifyToolResult(output: import('@polaris/core').ToolResultOutput): string {
   if (typeof output === 'string') return output;
   return output

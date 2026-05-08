@@ -9,6 +9,24 @@ test('C1 — string user message round-trips as a user message', () => {
   expect(r.messages).toEqual([{ role: 'user', content: 'hello' }]);
 });
 
+import { translateStopReason } from '../src/translate.ts';
+
+test('C5 — stop reason mapping', () => {
+  // 'stop' (model finished naturally) → end-turn
+  expect(translateStopReason('stop')).toBe('end-turn');
+  // 'length' (truncated) → max-tokens
+  expect(translateStopReason('length')).toBe('max-tokens');
+  // 'tool_calls' (more work to do) → tool-use; agent loop continues
+  expect(translateStopReason('tool_calls')).toBe('tool-use');
+  // 'function_call' is the legacy spelling — keep parity
+  expect(translateStopReason('function_call')).toBe('tool-use');
+  // 'content_filter' → refusal so the loop stops cleanly
+  expect(translateStopReason('content_filter')).toBe('refusal');
+  // unknown / null → end-turn (safe default; loop terminates)
+  expect(translateStopReason(null)).toBe('end-turn');
+  expect(translateStopReason('something_new')).toBe('end-turn');
+});
+
 test('C4 — tools list becomes the function-tool array', () => {
   const r = translateRequest({
     messages: [{ role: 'user', content: 'go' }],
