@@ -169,6 +169,38 @@ test('H6 — Disposable returned by register also unregisters', async () => {
   expect(seen).toEqual([]);
 });
 
+test('H8 — unregisterByOwner removes only that owner\'s handlers', async () => {
+  const { reg } = setup();
+  const seen: string[] = [];
+  reg.register({
+    id: HookId('a1'),
+    event: 'tool.before',
+    source: 'plugin-a',
+    handler: () => void seen.push('a1'),
+  } as HookHandler);
+  reg.register({
+    id: HookId('a2'),
+    event: 'tool.after',
+    source: 'plugin-a',
+    handler: () => void seen.push('a2'),
+  } as HookHandler);
+  reg.register({
+    id: HookId('b1'),
+    event: 'tool.before',
+    source: 'plugin-b',
+    handler: () => void seen.push('b1'),
+  } as HookHandler);
+  const removed = reg.unregisterByOwner('plugin-a');
+  expect(removed).toBe(2);
+  await reg.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc'),
+    tool: dummyTool,
+    input: {},
+    turnId: TurnId('t'),
+  });
+  expect(seen).toEqual(['b1']);
+});
+
 test('H7 — handler errors do not poison other handlers; surfaced on bus error', async () => {
   const { bus, reg } = setup();
   const errs: Error[] = [];

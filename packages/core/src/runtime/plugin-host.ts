@@ -5,6 +5,7 @@ import type { Provider } from '../types/provider.ts';
 import type { ToolDef } from '../types/tool.ts';
 import type { HookRegistry } from './hook-registry.ts';
 import type { ToolRegistry } from './tool-registry.ts';
+import { createOwnerRegistry, type OwnerRegistry } from './owner-registry.ts';
 
 /**
  * The contract a plugin sees in its `setup({ host })` call. Stays small on
@@ -65,14 +66,12 @@ export interface CreateHostOptions {
   readonly settings?: () => unknown;
 }
 
-/** A minimal provider registry the host wraps. */
-export interface ProviderRegistry {
-  register(provider: Provider, owner: string): Disposable;
-  unregister(id: string): void;
-  unregisterByOwner(owner: string): number;
-  get(id: string): Provider | undefined;
-  list(): readonly Provider[];
-}
+/**
+ * Provider registry — owner-scoped, same Module shape as ToolRegistry +
+ * HookRegistry. Implementation lives in OwnerRegistry; this type alias
+ * is kept for clarity at the seam where the host hands off to the engine.
+ */
+export type ProviderRegistry = OwnerRegistry<Provider>;
 
 export function createPluginHost(opts: CreateHostOptions): PluginHost {
   const log = makeLogger(opts.pluginId);
@@ -127,34 +126,8 @@ function makeLogger(pluginId: string): PluginLogger {
 
 /** Default ProviderRegistry implementation. */
 export function createProviderRegistry(): ProviderRegistry {
-  const providers = new Map<string, { provider: Provider; owner: string }>();
-  return {
-    register(provider, owner) {
-      providers.set(provider.id, { provider, owner });
-      return {
-        [Symbol.dispose]: () => {
-          providers.delete(provider.id);
-        },
-      };
-    },
-    unregister(id) {
-      providers.delete(id);
-    },
-    unregisterByOwner(owner) {
-      let n = 0;
-      for (const [id, e] of providers.entries()) {
-        if (e.owner === owner) {
-          providers.delete(id);
-          n++;
-        }
-      }
-      return n;
-    },
-    get(id) {
-      return providers.get(id)?.provider;
-    },
-    list() {
-      return [...providers.values()].map((e) => e.provider);
-    },
-  };
+  return createOwnerRegistry<Provider>({
+    label: 'provider',
+    keyOf: (p) => p.id,
+  });
 }

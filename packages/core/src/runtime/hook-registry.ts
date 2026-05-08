@@ -10,6 +10,12 @@ import type { HookEvent, HookHandler, HookPayload, HookResult } from '../types/h
 export interface HookRegistry {
   register<E extends HookEvent>(handler: HookHandler<E>): Disposable;
   unregister(id: string): void;
+  /**
+   * Remove every handler contributed by `owner`. Returns the count.
+   * Used by M2's hot reload to yank everything a plugin contributed.
+   * Parity with ToolRegistry + ProviderRegistry (both via OwnerRegistry).
+   */
+  unregisterByOwner(owner: string): number;
   /** Fire-and-forget. Returns merged result honoring the strongest decision. */
   dispatch<E extends HookEvent>(
     event: E,
@@ -42,6 +48,18 @@ export function createHookRegistry(bus: EventBus<EngineEventMap>): HookRegistry 
           list.filter((h) => h.id !== id),
         );
       }
+    },
+    unregisterByOwner(owner) {
+      let removed = 0;
+      for (const [evt, list] of byEvent.entries()) {
+        const next = list.filter((h) => {
+          const keep = h.source !== owner;
+          if (!keep) removed++;
+          return keep;
+        });
+        byEvent.set(evt, next);
+      }
+      return removed;
     },
     async dispatch<E extends HookEvent>(
       event: E,
