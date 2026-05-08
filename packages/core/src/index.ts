@@ -6,6 +6,7 @@
 export * from './agent/index.ts';
 export * from './errors.ts';
 export * from './events/index.ts';
+export * from './glob.ts';
 export * from './permissions/index.ts';
 export * from './runtime/index.ts';
 export * from './session/index.ts';

@@ -5,14 +5,18 @@ import type {
   PermissionRule,
 } from '../types/permissions.ts';
 import type { Capability } from '../types/tool.ts';
+import { compileGlob, type GlobMatcher } from '../glob.ts';
 
 /**
  * Match a permission request against a layered policy. First-match-wins,
  * with explicit deny rules always trumping allow rules at the same layer.
  *
- * Matching is glob-based: `fs:read:**` matches `fs:read:src/index.ts`,
- * `github.*` matches `github.list_issues`, `*` matches anything.
+ * Capability strings use `:` and `/` as separators — neither is crossed by
+ * `*`, but both are crossed by `**`. So `fs:read:**` matches
+ * `fs:read:src/index.ts`, while `fs:read:*` only matches `fs:read:foo.ts`.
  */
+const CAPABILITY_SEPARATORS = ':/';
+
 export interface Matcher {
   decide(req: PermissionRequest): PermissionDecision;
   /** Returns the rules that would have matched, in evaluation order. */
@@ -20,16 +24,19 @@ export interface Matcher {
 }
 
 export function createMatcher(policy: PermissionPolicy): Matcher {
-  // Pre-compile globs once.
+  // Pre-compile globs once. The Glob Matcher Module is the single source of
+  // truth for what `**` and `*` mean here.
   const compiled = policy.rules.map((rule) => ({
     rule,
-    capRe: globToRegExp(rule.capability),
-    toolRe: rule.tool ? globToRegExp(rule.tool) : null,
+    capMatch: compileGlob(rule.capability, { separators: CAPABILITY_SEPARATORS }),
+    toolMatch: rule.tool
+      ? compileGlob(rule.tool, { separators: CAPABILITY_SEPARATORS })
+      : null,
   }));
 
-  function matches(rule: (typeof compiled)[number], req: PermissionRequest): boolean {
-    if (rule.toolRe && !rule.toolRe.test(req.tool)) return false;
-    return req.capabilities.some((c) => rule.capRe.test(c));
+  function matches(rule: { capMatch: GlobMatcher; toolMatch: GlobMatcher | null }, req: PermissionRequest): boolean {
+    if (rule.toolMatch && !rule.toolMatch(req.tool)) return false;
+    return req.capabilities.some((c) => rule.capMatch(c));
   }
 
   return {
@@ -73,34 +80,6 @@ export function createMatcher(policy: PermissionPolicy): Matcher {
   };
 }
 
-/**
- * Tiny glob: `*` matches a path segment, `**` matches anything including
- * separators. Path separators are `:` and `/`. Anchors at both ends.
- */
-function globToRegExp(glob: string): RegExp {
-  // Tokenize — `**` first, then `*`, escape rest.
-  let i = 0;
-  let out = '^';
-  while (i < glob.length) {
-    const c = glob[i] ?? '';
-    if (c === '*' && glob[i + 1] === '*') {
-      out += '.*';
-      i += 2;
-    } else if (c === '*') {
-      out += '[^:/]*';
-      i += 1;
-    } else if (/[a-zA-Z0-9_:/.-]/.test(c)) {
-      out += c;
-      i += 1;
-    } else {
-      out += `\\${c}`;
-      i += 1;
-    }
-  }
-  out += '$';
-  return new RegExp(out);
-}
-
 export function isCapabilityMatch(pattern: Capability, capability: Capability): boolean {
-  return globToRegExp(pattern).test(capability);
+  return compileGlob(pattern, { separators: CAPABILITY_SEPARATORS })(capability);
 }
