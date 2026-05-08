@@ -18,24 +18,29 @@ APIs yet.
 ## Workspace layout
 
 ```
-packages/
-  core/             engine — agent loop, tool runtime, session graph, perms, hooks
-  sdk/              public programmatic API
-  server/           HTTP + SSE daemon (one daemon, many surfaces)
-  cli/              `polaris` binary; TUI + headless --print
-  tui/              shared @opentui/react components
-  plugin-api/       definePlugin, host contract types
-  plugin-testkit/   mockable host + subprocess fixture runner for plugin authors
-  mcp/              MCP client/server with stdio sanitizing proxy
-  repo-map/         tree-sitter + PageRank context builder
-  providers/
-    anthropic/      Anthropic SDK adapter (Opus 4.7, prompt caching, fine-grained streaming)
-    openai/         OpenAI Responses API adapter (GPT-5.5)
-    google/         @google/genai adapter (Gemini)
-    openai-compat/  OpenRouter, Groq, Ollama, LM Studio, vLLM
-  create/           `polaris init plugin|skill|provider` scaffolders
-plugins-builtin/    first-party plugins, written through the public plugin API
-  fs/  shell/  git/  search/  todos/
+.
+├── packages/
+│   ├── cli/              # polaris binary — TUI + headless --print
+│   ├── core/             # engine — agent loop, tool runtime, session graph, hooks, permissions
+│   ├── create/           # polaris init plugin|skill|provider scaffolders
+│   ├── mcp/              # MCP client + server with stdio sanitizing proxy
+│   ├── plugin-api/       # public types and authoring helpers for plugins
+│   ├── plugin-testkit/   # mockable host + subprocess fixture runner for plugin/MCP authors
+│   ├── providers/
+│   │   ├── anthropic/    # prompt caching, interleaved thinking, fine-grained tool streaming
+│   │   ├── google/       # Gemini via @google/genai (unified SDK)
+│   │   ├── openai/       # OpenAI via the Responses API
+│   │   └── openai-compat/ # OpenRouter, Groq, Ollama, LM Studio, vLLM, llama.cpp
+│   ├── repo-map/         # tree-sitter + PageRank repository map
+│   ├── sdk/              # programmatic SDK — embed an agent in your own apps
+│   ├── server/           # HTTP + SSE daemon — one server, many surfaces
+│   └── tui/              # shared @opentui/react component library
+└── plugins-builtin/      # first-party plugins, written through the public plugin API
+    ├── fs/
+    ├── git/
+    ├── search/
+    ├── shell/
+    └── todos/
 ```
 
 ## Design tenets
