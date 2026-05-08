@@ -17,6 +17,7 @@ import { createToolRegistry, type ToolRegistry } from './runtime/tool-registry.t
 import { createToolRuntime, type ToolRuntime } from './runtime/tool-runtime.ts';
 import { validateJsonSchema } from './runtime/validate.ts';
 import { createSessionStore, type SessionStore } from './session/store.ts';
+import { createSkillRegistry, type SkillRegistry } from './skills/registry.ts';
 import type { Provider } from './types/provider.ts';
 
 /**
@@ -39,6 +40,7 @@ export interface Engine extends AsyncDisposable {
   readonly toolRuntime: ToolRuntime;
   readonly loop: AgentLoop;
   readonly sessions: SessionStore;
+  readonly skills: SkillRegistry;
   /** Project root the engine is bound to (cwd of plugin hosts, sessions, etc.). */
   readonly cwd: string;
   /** `<cwd>/.polaris` (created on engine boot). */
@@ -81,6 +83,7 @@ export function createEngine(opts: EngineOptions = {}): Engine {
   const sessions = createSessionStore({ path: storagePath });
   const toolRuntime = createToolRuntime({ bus, hooks, matcher, validate: validateJsonSchema });
   const loop = createAgentLoop({ bus, tools, toolRuntime, hooks });
+  const skills = createSkillRegistry();
 
   return {
     bus,
@@ -91,6 +94,7 @@ export function createEngine(opts: EngineOptions = {}): Engine {
     toolRuntime,
     loop,
     sessions,
+    skills,
     cwd,
     polarisDir,
     async [Symbol.asyncDispose]() {

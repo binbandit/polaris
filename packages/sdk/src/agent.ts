@@ -1,4 +1,5 @@
 import {
+  composeSystemPrompt,
   computeCostMicroUsd,
   createEngine,
   denyAllElicitation,
@@ -8,6 +9,7 @@ import {
   type EventBus,
   type HookRegistry,
   loadPluginInto,
+  loadSkillsDir,
   type Message,
   TurnId as mkTurnId,
   newId,
@@ -15,8 +17,10 @@ import {
   PolarisError,
   type Provider,
   type ProviderRegistry,
+  selectActiveSkills,
   type SessionId,
   type SessionStore,
+  type SkillRegistry,
   type StopReason,
   type SystemPrompt,
   type ToolRegistry,
@@ -48,6 +52,7 @@ export interface Agent extends AsyncDisposable {
   readonly hooks: HookRegistry;
   readonly providers: ProviderRegistry;
   readonly sessions: SessionStore;
+  readonly skills: SkillRegistry;
   /** Runs a turn against the active session and returns a final summary. */
   run(opts: RunOptions): Promise<RunResult>;
   /** Streams normalized events for a turn. */
@@ -73,6 +78,12 @@ export interface AgentOptions {
   readonly elicit?: ElicitFn;
   /** System prompt applied to every turn unless overridden. */
   readonly system?: SystemPrompt;
+  /**
+   * Skills control. Defaults: load from .polaris/skills/ and .claude/skills/.
+   * Pass `false` to skip auto-loading; pass an array to load explicit skills.
+   */
+  readonly loadSkillsFromDisk?: boolean;
+  readonly skills?: ReadonlyArray<import('@polaris/core').Skill>;
 }
 
 export interface RunOptions {
@@ -121,6 +132,18 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
   // Load plugins eagerly. M1 will introduce lazy activation matching.
   for (const plugin of opts.plugins ?? []) {
     await loadPluginInto(engine, plugin, SDK_VERSION);
+  }
+
+  // Skills: explicit array > on-disk discovery (unless disabled).
+  if (opts.skills && opts.skills.length > 0) {
+    for (const s of opts.skills) engine.skills.register(s, 'sdk');
+  } else if (opts.loadSkillsFromDisk !== false) {
+    const loaded = loadSkillsDir(engine.cwd);
+    for (const s of loaded.skills) engine.skills.register(s, 'fs');
+    for (const d of loaded.diagnostics) {
+      // Surface diagnostics on the engine bus so the host can render them.
+      engine.bus.emit('error', new Error(`[skills:${d.source}] ${d.message}`));
+    }
   }
 
   function pickProvider(id: string | undefined): Provider {
@@ -178,12 +201,30 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
     return history;
   }
 
+  /**
+   * Build the system prompt for this turn: caller-supplied prompt + active
+   * skills' bodies + a one-line index of remaining available skills.
+   */
+  function buildSystemPrompt(baseFromRun?: SystemPrompt): SystemPrompt | undefined {
+    const allSkills = engine.skills.list();
+    if (allSkills.length === 0) return baseFromRun ?? opts.system;
+    const active = selectActiveSkills(allSkills);
+    const composed = composeSystemPrompt((baseFromRun ?? opts.system)?.text, {
+      active,
+      available: allSkills,
+    });
+    if (!composed) return baseFromRun ?? opts.system;
+    const cache = (baseFromRun ?? opts.system)?.cache;
+    return cache ? { text: composed, cache } : { text: composed };
+  }
+
   const agent: Agent = {
     bus: engine.bus,
     tools: engine.tools,
     hooks: engine.hooks,
     providers: engine.providers,
     sessions: engine.sessions,
+    skills: engine.skills,
 
     async run(runOpts) {
       const provider = pickProvider(runOpts.providerId);
@@ -203,11 +244,13 @@ export async function createAgent(opts: AgentOptions): Promise<Agent> {
       const userMessage: Message = { role: 'user', content: runOpts.text };
       const pricing = (await provider.models()).find((m) => m.id === model)?.pricing;
 
+      const system = buildSystemPrompt(runOpts.system);
+
       const result = await engine.loop.run({
         turnId: turn.id,
         provider,
         model,
-        system: runOpts.system ?? opts.system,
+        system,
         history,
         userMessage,
         cwd: engine.cwd,
