@@ -1,4 +1,6 @@
 import { test, expect } from 'bun:test';
+import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import {
   createEngine,
@@ -27,13 +29,42 @@ test('HC1 — registerConfigHooks registers a HookHandler that fires on dispatch
   expect(result.registered).toBe(1);
   expect(engine.hooks.list('tool.before').length).toBe(1);
 
-  // The dispatch should run the hook to completion without throwing.
   const r = await engine.hooks.dispatch('tool.before', {
     toolCallId: ToolCallId('tc'),
     tool: dummyTool,
     input: {},
     turnId: TurnId('t'),
   });
-  // Continue → undefined or {action:'continue'}; either way, no terminal action.
   expect(r === undefined || (r as { action: string }).action === 'continue').toBe(true);
+});
+
+test('HC2 — hook spawns the shell and receives the event payload as JSON on stdin', async () => {
+  const tmp = mkdtempSync(`${tmpdir()}/polaris-hook-test-`);
+  const recordPath = resolve(tmp, 'received.json');
+  try {
+    await using engine = createEngine({ storagePath: ':memory:' });
+    registerConfigHooks(engine, [
+      {
+        event: 'tool.before',
+        command: `RECORD_TO='${recordPath}' bun run ${HOOK_DIR}/hook-record.ts`,
+      },
+    ]);
+
+    await engine.hooks.dispatch('tool.before', {
+      toolCallId: ToolCallId('tc-42'),
+      tool: dummyTool,
+      input: { foo: 'bar' },
+      turnId: TurnId('t-1'),
+    });
+
+    const recorded = JSON.parse(readFileSync(recordPath, 'utf8')) as {
+      event: string;
+      payload: { tool: { name: string }; input: { foo: string } };
+    };
+    expect(recorded.event).toBe('tool.before');
+    expect(recorded.payload.tool.name).toBe('noop.test');
+    expect(recorded.payload.input.foo).toBe('bar');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
