@@ -17,7 +17,8 @@ export type ChatMessage =
       readonly role: 'assistant';
       readonly content: string | null;
       readonly tool_calls?: ReadonlyArray<ChatToolCall>;
-    };
+    }
+  | { readonly role: 'tool'; readonly content: string; readonly tool_call_id: string };
 
 export interface ChatToolCall {
   readonly id: string;
@@ -47,12 +48,48 @@ export function translateRequest(opts: {
     if (m.role === 'user') {
       if (typeof m.content === 'string') {
         messages.push({ role: 'user', content: m.content });
+      } else {
+        translateUserParts(m.content, messages);
       }
     } else {
       messages.push(translateAssistant(m.content));
     }
   }
   return { messages };
+}
+
+function translateUserParts(parts: ReadonlyArray<ContentPart>, out: ChatMessage[]): void {
+  // Tool-result parts become standalone tool-role messages. Pure text/image
+  // parts coalesce into one user message; image parts get dropped here
+  // because Chat Completions image support varies by backend (covered in
+  // a future cycle if a behavior demands it).
+  const textChunks: string[] = [];
+  const flushText = () => {
+    if (textChunks.length === 0) return;
+    out.push({ role: 'user', content: textChunks.join('') });
+    textChunks.length = 0;
+  };
+  for (const p of parts) {
+    if (p.type === 'tool-result') {
+      flushText();
+      out.push({
+        role: 'tool',
+        content: stringifyToolResult(p.output),
+        tool_call_id: p.toolCallId,
+      });
+    } else if (p.type === 'text') {
+      textChunks.push(p.text);
+    }
+  }
+  flushText();
+}
+
+function stringifyToolResult(output: import('@polaris/core').ToolResultOutput): string {
+  if (typeof output === 'string') return output;
+  return output
+    .filter((p) => p.type === 'text')
+    .map((p) => (p as { text: string }).text)
+    .join('');
 }
 
 function translateAssistant(parts: ReadonlyArray<ContentPart>): ChatMessage {

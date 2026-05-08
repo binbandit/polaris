@@ -9,6 +9,24 @@ test('C1 — string user message round-trips as a user message', () => {
   expect(r.messages).toEqual([{ role: 'user', content: 'hello' }]);
 });
 
+test('C3 — tool-result becomes a tool role message tagged with tool_call_id', () => {
+  const r = translateRequest({
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'tool-result', toolCallId: ToolCallId('call_42'), output: 'hits found' },
+        ],
+      },
+    ],
+  });
+  expect(r.messages.length).toBe(1);
+  const m = r.messages[0] as { role: string; content: string; tool_call_id: string };
+  expect(m.role).toBe('tool');
+  expect(m.tool_call_id).toBe('call_42');
+  expect(m.content).toBe('hits found');
+});
+
 test('C2 — assistant tool-use becomes a tool_calls field on the assistant message', () => {
   const r = translateRequest({
     messages: [
