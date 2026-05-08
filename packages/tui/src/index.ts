@@ -12,4 +12,5 @@
  * the (optional) status hint prints once at startup. tmux-friendly,
  * CI-friendly, screen-reader-friendly.
  */
+export * from './calm-renderer.ts';
 export * from './presenter.ts';
