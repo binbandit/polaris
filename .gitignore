@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.bun-cache/
+
+# Build output
+dist/
+build/
+*.tsbuildinfo
+out/
+
+# Compiled binaries
+bin/polaris
+bin/polaris-*
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+.claude/
+
+# Logs / runtime
+*.log
+logs/
+.polaris/
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Coverage
+coverage/
+.nyc_output/

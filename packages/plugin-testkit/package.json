@@ -1,0 +1,21 @@
+{
+  "name": "@polaris/plugin-testkit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Mockable host + subprocess fixture runner for testing Polaris plugins and MCP servers. Fills the gap nobody else fills.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@polaris/core": "workspace:*",
+    "@polaris/plugin-api": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.0",
+    "@types/bun": "^1.3.0"
+  }
+}

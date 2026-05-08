@@ -1,0 +1,22 @@
+{
+  "name": "@polaris/mcp",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP client + server with the stdio sanitizing proxy. Survives stray prints, surfaces protocol errors, circuit-breaks crashing servers.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@polaris/core": "workspace:*",
+    "@polaris/plugin-api": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.0",
+    "@types/bun": "^1.3.0"
+  }
+}

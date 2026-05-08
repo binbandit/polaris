@@ -1,0 +1,47 @@
+/**
+ * @polaris/sdk — embed the Polaris engine in your own app.
+ *
+ * Re-exports the public surface of @polaris/core and @polaris/plugin-api,
+ * plus the Agent façade.
+ */
+
+export type {
+  Capability,
+  ContentPart,
+  EngineEventMap,
+  EventBus,
+  HookEvent,
+  HookHandler,
+  JSONSchema,
+  Message,
+  ModelInfo,
+  PermissionPolicy,
+  PermissionRule,
+  Provider,
+  ProviderCapabilities,
+  ProviderOptions,
+  StopReason,
+  StreamRequest,
+  SystemPrompt,
+  ToolChoice,
+  ToolContext,
+  ToolDef,
+  ToolEvent,
+  Usage,
+} from '@polaris/core';
+// SessionId/TurnId/etc. are dual-typed (a branded type AND a runtime factory).
+// Re-export without `type` so both forms come through.
+export {
+  MessageId,
+  newId,
+  PermissionDenied,
+  PolarisError,
+  ProviderError,
+  SessionId,
+  ToolCallId,
+  ToolError,
+  TurnId,
+} from '@polaris/core';
+export type { ActivationTriggers, PluginDefinition, PluginManifest } from '@polaris/plugin-api';
+export { definePlugin, defineTool } from '@polaris/plugin-api';
+export * from './agent.ts';

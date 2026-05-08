@@ -1,0 +1,21 @@
+{
+  "name": "@polaris/provider-anthropic",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Anthropic provider for Polaris. Streams Claude messages, handles prompt caching, interleaved thinking, fine-grained tool streaming.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@polaris/core": "workspace:*",
+    "@anthropic-ai/sdk": "^0.95.1"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.0",
+    "@types/bun": "^1.3.0"
+  }
+}

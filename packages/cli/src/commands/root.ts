@@ -1,0 +1,71 @@
+import { defineCommand } from 'citty';
+import { devCommand } from './dev.ts';
+import { runCommand } from './run.ts';
+import { sessionsCommand } from './sessions.ts';
+
+const VERSION = '0.0.0';
+
+export const polarisCommand = defineCommand({
+  meta: {
+    name: 'polaris',
+    version: VERSION,
+    description:
+      "A CLI agent harness that's actually good. Multi-provider, plugin-native, calm-by-default.",
+  },
+  args: {
+    print: {
+      type: 'boolean',
+      alias: 'p',
+      description: 'Headless mode — write the assistant response to stdout and exit.',
+    },
+    session: {
+      type: 'string',
+      alias: 's',
+      description: 'Continue an existing session by id.',
+    },
+    model: {
+      type: 'string',
+      alias: 'm',
+      description: 'Override the default model.',
+    },
+    plain: {
+      type: 'boolean',
+      description: 'Force plain output (no ANSI, no animations). Auto-detected for non-TTY.',
+    },
+  },
+  subCommands: {
+    run: runCommand,
+    sessions: sessionsCommand,
+    dev: devCommand,
+  },
+  async run(ctx) {
+    // citty calls this when no subcommand matched. If the user passed any
+    // positional args (or --print), treat it as a shorthand for `run`.
+    const positionals = (ctx.rawArgs ?? []).filter((a) => !a.startsWith('-'));
+    const knownSubcommands = new Set(['run', 'sessions', 'dev']);
+    const isSubcommand = positionals[0] !== undefined && knownSubcommands.has(positionals[0]);
+    if (isSubcommand) return; // subcommand already ran
+
+    const prompt = positionals.join(' ').trim();
+    if (prompt || ctx.args.print) {
+      await runCommand.run!({
+        ...ctx,
+        args: {
+          ...ctx.args,
+          _: [prompt],
+          prompt,
+        },
+      } as never);
+      return;
+    }
+    console.log('Polaris', VERSION);
+    console.log('');
+    console.log('TUI mode is on the M3 milestone. For now:');
+    console.log('  polaris -p "your prompt"           # headless, prints answer');
+    console.log('  polaris run "your prompt"          # same as above');
+    console.log('  polaris sessions list              # list past sessions');
+    console.log('  polaris dev plugin <name>          # scaffold a new plugin');
+    console.log('');
+    console.log('Set ANTHROPIC_API_KEY to enable the default provider.');
+  },
+});

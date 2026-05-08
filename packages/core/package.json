@@ -1,0 +1,27 @@
+{
+  "name": "@polaris/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Polaris engine: agent loop, tool runtime, session graph, hooks, permissions.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types/index.ts",
+    "./agent": "./src/agent/index.ts",
+    "./session": "./src/session/index.ts",
+    "./permissions": "./src/permissions/index.ts",
+    "./events": "./src/events/index.ts",
+    "./errors": "./src/errors.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@polaris/plugin-api": "workspace:*",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^6.0.0",
+    "@types/bun": "^1.3.0"
+  }
+}
