@@ -147,7 +147,7 @@ async function runShellHook(
   stdin: string,
   opts: { cwd: string; timeoutMs: number },
 ): Promise<ShellHookResult> {
-  let proc: ReturnType<typeof Bun.spawn>;
+  let proc: import('bun').Subprocess<'pipe', 'pipe', 'pipe'>;
   try {
     proc = Bun.spawn({
       cmd: ['bash', '-c', command],
