@@ -127,7 +127,13 @@ export function createAgentLoop(deps: AgentLoopDeps): AgentLoop {
           usage,
           stopReason: turnStop,
           toolCalls,
-        } = await consumeStream(provider.stream(request, signal), turnId, deps.bus, opts.pricing);
+        } = await consumeStream(
+          provider.stream(request, signal),
+          turnId,
+          deps.bus,
+          opts.pricing,
+          totalUsage, // see consumeStream doc — keeps usage.tick monotone
+        );
 
         totalUsage = addUsage(totalUsage, usage);
 
@@ -273,6 +279,14 @@ async function consumeStream(
   turnId: TurnId,
   bus: EventBus<EngineEventMap>,
   pricing: ModelPricing | undefined,
+  /**
+   * Usage accumulated across PREVIOUS streams in this same turn (each
+   * tool round-trip starts a new stream). The provider's per-stream usage
+   * is added to this baseline before being emitted as a usage.tick, so
+   * downstream observers (cost meters, budget gates) see a monotonic
+   * turn-cumulative value instead of a sawtooth that resets each stream.
+   */
+  priorUsage: Usage = ZERO_USAGE,
 ): Promise<ConsumedStream> {
   const content: Array<TextPart | ThinkingPart | ToolUsePart> = [];
   const toolCalls: Array<{ id: ToolCallId; name: string; input: unknown }> = [];
@@ -344,10 +358,15 @@ async function consumeStream(
       case 'usage': {
         usage = ev.usage;
         if (pricing) {
+          // Emit turn-cumulative numbers, not per-stream — see priorUsage
+          // doc above. This is what every observer wants: the meter,
+          // budget gate, status bar all expect a single monotonic series
+          // for the lifetime of agent.run().
+          const cumulative = addUsage(priorUsage, usage);
           bus.emit('usage.tick', {
             turnId,
-            usage,
-            costMicroUsd: computeCostMicroUsd(usage, pricing),
+            usage: cumulative,
+            costMicroUsd: computeCostMicroUsd(cumulative, pricing),
           });
         }
         break;
