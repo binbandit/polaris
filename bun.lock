@@ -21,6 +21,7 @@
         "@polaris/mcp": "workspace:*",
         "@polaris/plugin-api": "workspace:*",
         "@polaris/plugin-fs": "workspace:*",
+        "@polaris/plugin-shell": "workspace:*",
         "@polaris/provider-anthropic": "workspace:*",
         "@polaris/sdk": "workspace:*",
         "citty": "^0.1.6",

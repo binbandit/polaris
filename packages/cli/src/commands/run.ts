@@ -1,10 +1,12 @@
 import fsPlugin from '@polaris/plugin-fs';
+import shellPlugin from '@polaris/plugin-shell';
 import { createMcpPlugin } from '@polaris/mcp';
 import { createAnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from '@polaris/provider-anthropic';
 import type { SessionId as SessionIdT } from '@polaris/sdk';
-import { createAgent, SessionId } from '@polaris/sdk';
+import { createAgent, makeElicitFn, SessionId } from '@polaris/sdk';
 import { defineCommand } from 'citty';
 import pc from 'picocolors';
+import { createTtyElicitation } from '../elicit.ts';
 import { formatCost, formatUsage } from '../format.ts';
 
 export const runCommand = defineCommand({
@@ -60,9 +62,10 @@ export const runCommand = defineCommand({
 
     await using agent = await createAgent({
       provider,
-      plugins: [fsPlugin, createMcpPlugin()],
+      plugins: [fsPlugin, shellPlugin, createMcpPlugin()],
       cwd,
       defaultModel: args.model ?? DEFAULT_ANTHROPIC_MODEL,
+      elicit: makeElicitFn(createTtyElicitation()),
     });
 
     if (live) {

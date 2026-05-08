@@ -58,7 +58,35 @@ export function createToolRuntime(deps: ToolRuntimeDeps): ToolRuntime {
         cwd: call.cwd,
       });
       deps.bus.emit('permission.decided', { tool: call.tool.name, decision: perm });
-      if (perm.outcome === 'deny' && perm.reason !== 'must-ask') {
+
+      // The matcher signals "must-ask" via outcome=deny + reason='must-ask'.
+      // The tool itself can also gate via `needsApproval`. Either path lands
+      // in elicit() — explicit user yes/no, never silent denial.
+      const policyAsks = perm.outcome === 'deny' && perm.reason === 'must-ask';
+      const toolAsks = await resolveToolApproval(call);
+      if (policyAsks || toolAsks) {
+        deps.bus.emit('permission.ask', {
+          tool: call.tool.name,
+          capabilities: call.tool.capabilities ?? [],
+          inputPreview: call.input,
+        });
+        const decision = await call.elicit({
+          message: approvalMessage(call),
+        });
+        if (decision.action !== 'accept') {
+          const reason =
+            decision.action === 'decline' ? 'user declined' : 'cancelled by user';
+          deps.bus.emit('permission.decided', {
+            tool: call.tool.name,
+            decision: { outcome: 'deny', source: 'user', reason },
+          });
+          return { status: 'denied', reason };
+        }
+        deps.bus.emit('permission.decided', {
+          tool: call.tool.name,
+          decision: { outcome: 'allow', source: 'user' },
+        });
+      } else if (perm.outcome === 'deny') {
         return { status: 'denied', reason: perm.reason ?? 'denied by policy' };
       }
 
@@ -161,6 +189,47 @@ export function createToolRuntime(deps: ToolRuntimeDeps): ToolRuntime {
       }
     },
   };
+}
+
+async function resolveToolApproval(call: ToolInvocation): Promise<boolean> {
+  const need = call.tool.needsApproval;
+  if (need === undefined || need === false) return false;
+  if (need === true) return true;
+  // Function form: pass the input + a minimal context so the gate can
+  // decide based on actual args (e.g. "needs approval iff path is in /etc").
+  const ctx: ToolContext = {
+    toolCallId: call.toolCallId,
+    cwd: call.cwd,
+    signal: call.signal,
+    elicit: call.elicit,
+    log: nullLogger,
+  };
+  return Boolean(await need(call.input as never, ctx));
+}
+
+const nullLogger: ToolContext['log'] = {
+  debug: () => undefined,
+  info: () => undefined,
+  warn: () => undefined,
+  error: () => undefined,
+};
+
+function approvalMessage(call: ToolInvocation): string {
+  const caps = call.tool.capabilities?.length
+    ? ` (caps: ${call.tool.capabilities.join(', ')})`
+    : '';
+  const inputPreview = previewInput(call.input);
+  return `Allow tool '${call.tool.name}'${caps} with input: ${inputPreview}?`;
+}
+
+function previewInput(input: unknown): string {
+  let s: string;
+  try {
+    s = typeof input === 'string' ? input : JSON.stringify(input);
+  } catch {
+    s = String(input);
+  }
+  return s.length > 240 ? `${s.slice(0, 237)}...` : s;
 }
 
 async function runExecutor<I, O>(

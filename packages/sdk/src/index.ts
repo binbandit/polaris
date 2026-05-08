@@ -8,6 +8,10 @@
 export type {
   Capability,
   ContentPart,
+  ElicitationTransport,
+  ElicitFn,
+  ElicitRequest,
+  ElicitResponse,
   EngineEventMap,
   EventBus,
   HookEvent,
@@ -32,6 +36,8 @@ export type {
 // SessionId/TurnId/etc. are dual-typed (a branded type AND a runtime factory).
 // Re-export without `type` so both forms come through.
 export {
+  denyAllElicitation,
+  makeElicitFn,
   MessageId,
   newId,
   PermissionDenied,

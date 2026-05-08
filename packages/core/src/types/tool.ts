@@ -91,7 +91,7 @@ export interface ElicitRequest {
 }
 
 export type ElicitResponse =
-  | { readonly action: 'accept'; readonly content: unknown }
+  | { readonly action: 'accept'; readonly content?: unknown }
   | { readonly action: 'decline' }
   | { readonly action: 'cancel' };
 
