@@ -96,6 +96,68 @@ test('HC5 — hook timeout kills the shell and the dispatch survives', async () 
   expect(fires).toContain('timeout');
 });
 
+test('HC6 — toolMatch glob filters which tools trigger the hook', async () => {
+  await using engine = createEngine({ storagePath: ':memory:' });
+  registerConfigHooks(engine, [
+    {
+      event: 'tool.before',
+      command: `bun run ${HOOK_DIR}/hook-deny.ts`,
+      toolMatch: 'fs.*',
+    },
+  ]);
+
+  const fsTool: ToolDef = { ...dummyTool, name: 'fs.read' };
+  const otherTool: ToolDef = { ...dummyTool, name: 'shell.run' };
+
+  // fs.read matches → hook fires → deny.
+  const a = await engine.hooks.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc1'),
+    tool: fsTool,
+    input: {},
+    turnId: TurnId('t'),
+  });
+  expect(a?.action).toBe('deny');
+
+  // shell.run does not match → hook is a no-op.
+  const b = await engine.hooks.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc2'),
+    tool: otherTool,
+    input: {},
+    turnId: TurnId('t'),
+  });
+  expect(b === undefined || b.action === 'continue').toBe(true);
+});
+
+test('HC7 — every config hook is owned by `config` and yanks together', async () => {
+  await using engine = createEngine({ storagePath: ':memory:' });
+  registerConfigHooks(engine, [
+    { event: 'tool.before', command: 'true' },
+    { event: 'tool.after', command: 'true' },
+    { event: 'session.start', command: 'true' },
+  ]);
+  expect(engine.hooks.list().length).toBe(3);
+  const removed = engine.hooks.unregisterByOwner('config');
+  expect(removed).toBe(3);
+  expect(engine.hooks.list().length).toBe(0);
+});
+
+test('HC8 — hook decisions are surfaced on hook.fired (no invisible blocks)', async () => {
+  await using engine = createEngine({ storagePath: ':memory:' });
+  registerConfigHooks(engine, [
+    { event: 'tool.before', command: `bun run ${HOOK_DIR}/hook-deny.ts` },
+  ]);
+  const fired: Array<{ event: string; action: string }> = [];
+  engine.bus.on('hook.fired', (e) => fired.push({ event: e.event, action: e.action }));
+
+  await engine.hooks.dispatch('tool.before', {
+    toolCallId: ToolCallId('tc'),
+    tool: dummyTool,
+    input: {},
+    turnId: TurnId('t'),
+  });
+  expect(fired.some((f) => f.event === 'tool.before' && f.action === 'deny')).toBe(true);
+});
+
 test('HC2 — hook spawns the shell and receives the event payload as JSON on stdin', async () => {
   const tmp = mkdtempSync(`${tmpdir()}/polaris-hook-test-`);
   const recordPath = resolve(tmp, 'received.json');
