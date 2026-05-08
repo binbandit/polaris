@@ -11,6 +11,67 @@ async function collect<T>(it: AsyncIterable<T>): Promise<T[]> {
   return out;
 }
 
+test('C7 — tool-call lifecycle: id+name on first chunk → arg deltas → end on finish', async () => {
+  const out = await collect(
+    translateEvents(
+      events(
+        // First tool-call delta carries the id, type, and name.
+        {
+          id: 'cmpl_1',
+          model: 'llama-3',
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: [
+                  { index: 0, id: 'call_42', type: 'function', function: { name: 'search', arguments: '' } },
+                ],
+              },
+            },
+          ],
+        },
+        // Subsequent chunks carry only the arguments delta.
+        {
+          id: 'cmpl_1',
+          choices: [{ index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '{"q":' } }] } }],
+        },
+        {
+          id: 'cmpl_1',
+          choices: [
+            { index: 0, delta: { tool_calls: [{ index: 0, function: { arguments: '"test"}' } }] } },
+          ],
+        },
+        // Finish reason 'tool_calls' closes the message.
+        {
+          id: 'cmpl_1',
+          choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
+          usage: { prompt_tokens: 5, completion_tokens: 3, total_tokens: 8 },
+        },
+      ),
+      'llama-3',
+    ),
+  );
+
+  const start = out.find((e) => e.type === 'tool-call-start');
+  expect(start).toBeDefined();
+  if (start?.type === 'tool-call-start') {
+    expect(start.id).toBe('call_42');
+    expect(start.name).toBe('search');
+  }
+  const deltas = out.filter((e) => e.type === 'tool-call-delta');
+  expect(deltas.length).toBe(2);
+  const end = out.find((e) => e.type === 'tool-call-end');
+  expect(end).toBeDefined();
+  if (end?.type === 'tool-call-end') {
+    expect(end.input).toEqual({ q: 'test' });
+  }
+  // C9: finish_reason='tool_calls' yields stopReason='tool-use'.
+  const stop = out.find((e) => e.type === 'message-end');
+  if (stop?.type === 'message-end') {
+    expect(stop.stopReason).toBe('tool-use');
+  }
+});
+
 test('C6 — text deltas from choices[0].delta.content', async () => {
   const out = await collect(
     translateEvents(

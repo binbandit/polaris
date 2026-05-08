@@ -48,6 +48,10 @@ export async function* translateEvents(
     reasoningTokens: 0,
     totalTokens: 0,
   };
+  // Tool calls arrive in slices indexed by `tool_calls[i].index`. We
+  // accumulate name + args until finish_reason fires, then emit the
+  // tool-call-end with the parsed arguments.
+  const toolBuffers = new Map<number, { id: string; name: string; args: string }>();
 
   for await (const chunk of chunks) {
     if (!started) {
@@ -64,11 +68,50 @@ export async function* translateEvents(
       yield { type: 'text-delta', text: choice.delta.content };
     }
 
+    if (choice?.delta?.tool_calls) {
+      for (const tc of choice.delta.tool_calls) {
+        let buf = toolBuffers.get(tc.index);
+        if (!buf) {
+          buf = { id: tc.id ?? '', name: tc.function?.name ?? '', args: '' };
+          toolBuffers.set(tc.index, buf);
+          if (buf.id && buf.name) {
+            yield { type: 'tool-call-start', id: ToolCallId(buf.id), name: buf.name };
+          }
+        } else {
+          // Late id/name slices — some backends split them across chunks.
+          if (tc.id && !buf.id) buf.id = tc.id;
+          if (tc.function?.name && !buf.name) buf.name = tc.function.name;
+        }
+        const argDelta = tc.function?.arguments;
+        if (argDelta) {
+          buf.args += argDelta;
+          if (buf.id) {
+            yield { type: 'tool-call-delta', id: ToolCallId(buf.id), jsonDelta: argDelta };
+          }
+        }
+      }
+    }
+
     if (chunk.usage) {
       totalUsage = applyUsage(chunk.usage);
     }
 
     if (choice?.finish_reason) {
+      // Flush every buffered tool call as tool-call-end.
+      for (const buf of toolBuffers.values()) {
+        if (!buf.id) continue;
+        let parsed: unknown = {};
+        if (buf.args) {
+          try {
+            parsed = JSON.parse(buf.args);
+          } catch {
+            parsed = {};
+          }
+        }
+        yield { type: 'tool-call-end', id: ToolCallId(buf.id), input: parsed };
+      }
+      toolBuffers.clear();
+
       if (chunk.usage) yield { type: 'usage', usage: totalUsage };
       yield {
         type: 'message-end',
@@ -93,6 +136,3 @@ function applyUsage(u: NonNullable<ChatStreamChunk['usage']>): Usage {
   };
 }
 
-// Re-export for the (also-needed) ToolCallId type so callers don't have to
-// import twice when assembling responses.
-void ToolCallId;
