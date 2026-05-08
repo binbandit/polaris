@@ -2,6 +2,7 @@ import { defineCommand } from 'citty';
 import { devCommand } from './dev.ts';
 import { runCommand } from './run.ts';
 import { sessionsCommand } from './sessions.ts';
+import { skillsCommand } from './skills.ts';
 
 const VERSION = '0.0.0';
 
@@ -36,13 +37,14 @@ export const polarisCommand = defineCommand({
   subCommands: {
     run: runCommand,
     sessions: sessionsCommand,
+    skills: skillsCommand,
     dev: devCommand,
   },
   async run(ctx) {
     // citty calls this when no subcommand matched. If the user passed any
     // positional args (or --print), treat it as a shorthand for `run`.
     const positionals = (ctx.rawArgs ?? []).filter((a) => !a.startsWith('-'));
-    const knownSubcommands = new Set(['run', 'sessions', 'dev']);
+    const knownSubcommands = new Set(['run', 'sessions', 'skills', 'dev']);
     const isSubcommand = positionals[0] !== undefined && knownSubcommands.has(positionals[0]);
     if (isSubcommand) return; // subcommand already ran
 
@@ -64,6 +66,7 @@ export const polarisCommand = defineCommand({
     console.log('  polaris -p "your prompt"           # headless, prints answer');
     console.log('  polaris run "your prompt"          # same as above');
     console.log('  polaris sessions list              # list past sessions');
+    console.log('  polaris skills list                # list loaded skills');
     console.log('  polaris dev plugin <name>          # scaffold a new plugin');
     console.log('');
     console.log('Set ANTHROPIC_API_KEY to enable the default provider.');

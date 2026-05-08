@@ -25,6 +25,8 @@ export type {
   Provider,
   ProviderCapabilities,
   ProviderOptions,
+  Skill,
+  SkillRegistry,
   StopReason,
   StreamRequest,
   SystemPrompt,
@@ -33,6 +35,13 @@ export type {
   ToolDef,
   ToolEvent,
   Usage,
+} from '@polaris/core';
+export {
+  composeSystemPrompt,
+  createSkillRegistry,
+  loadSkillsDir,
+  parseSkillFile,
+  selectActiveSkills,
 } from '@polaris/core';
 // SessionId/TurnId/etc. are dual-typed (a branded type AND a runtime factory).
 // Re-export without `type` so both forms come through.
